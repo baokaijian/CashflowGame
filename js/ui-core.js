@@ -265,7 +265,11 @@ function renderAssets(p, g){
   if(a.funds.length) blocks.push(a.funds.map(s=>assetLine(s.nm, `本金 ${money(s.cost)} · +${money(s.interest)}/月`)).join(''));
   if(a.lands.length) blocks.push(a.lands.map(l=>assetLine(l.nm, `取得成本 ${money(l.cost)}`)).join(''));
   if(a.collectibles.length) blocks.push(a.collectibles.map(c=>assetLine(`${c.nm} ×${c.qty||1}`, `成本 ${money(c.cost)}`)).join(''));
-  if(p.options.length) blocks.push(p.options.map(o=>assetLine(o.label, `行权价 ${money(o.strike)} · 权利金 ${money(o.premium)}/股 · ${o.expiresAt - 0 > 0 ? '剩余 ≤3 回合' : ''}`)).join(''));
+  const activeOpts = (p.options || []).filter(o=>!g || E.optionActive(g, o));
+  if(activeOpts.length) blocks.push(activeOpts.map(o=>{
+    const left = g ? Math.max(0, o.expiresAt - g.turnNo) : null;
+    return assetLine(o.label, `行权价 ${money(o.strike)} · 权利金 ${money(o.premium)}/股${left != null ? ` · 剩余 ${left} 回合` : ''}`);
+  }).join(''));
   if(p.shorts && p.shorts.length) blocks.push(p.shorts.map(s=>assetLine(`做空 ${s.symbol} ${s.shares} 股`, `建仓价 ${money(s.price)} · 出现报价强制平仓`)).join(''));
   if(!blocks.length) return '<p class="muted">暂无资产。</p>';
   const ops=E.operatingSummary(p);

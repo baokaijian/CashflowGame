@@ -495,6 +495,10 @@ function download(name, text, mime){
 const stripTags = s => String(s).replace(/<\/?b>/g, '').replace(/<br\s*\/?>/g, ' ');
 const mdCell = s => stripTags(s).replace(/\|/g, '\\|').replace(/\n+/g, ' ');
 
+function maskedOpponent(g, p){
+  return !!(g && !g.over && U && U.Setup && U.Setup.showAll === false && p && p.id !== E.current(g).id);
+}
+
 function exportMarkdown(g){
   const meta = metaOf(g), all = analyzeAll(g);
   const L = [];
@@ -517,6 +521,18 @@ function exportMarkdown(g){
     L.push('');
     L.push(`## ${i + 1}/${all.length} · ${p.name} · ${p.job.name}`);
     L.push('');
+    if(maskedOpponent(g, p)){
+      L.push('> 对局进行中已关闭「显示对手财务明细」，仅保留公开概览（开启显示、轮到该玩家或本局结束后可导出完整明细）。');
+      L.push('');
+      L.push('| 项目 | 内容 |');
+      L.push('| --- | --- |');
+      L.push(`| 状态 | ${out.ico} ${out.title}${p.outReason ? `（${p.outReason}）` : ''} |`);
+      L.push(`| 净资产排名 | 第 ${rank} / ${all.length} 名 |`);
+      L.push(`| 现金 / 净资产 | ${money(p.cash)} / ${money(m.nw)} |`);
+      L.push(`| 当前年龄 | ${E.isAgeMode(g) ? `${m.age} 岁` : `第 ${m.rounds} 轮`} |`);
+      L.push('');
+      return;
+    }
     L.push('### 基本信息');
     L.push('');
     L.push('| 项目 | 内容 |');
@@ -603,6 +619,17 @@ function exportJSON(g){
     meta,
     players: all.map(a=>{
       const { p, m, sc, out, cls, rank } = a;
+      if(maskedOpponent(g, p)){
+        return {
+          name: p.name,
+          job: p.job.name,
+          masked: true,
+          note: '对局进行中已关闭显示对手财务明细，仅保留公开概览',
+          outcome: { key: out.key, title: out.title, reason: p.outReason || '' },
+          rank: { position: rank, of: all.length },
+          publicOverview: { cash: p.cash, netWorth: m.nw, age: m.age, rounds: m.rounds, escaped: m.escaped }
+        };
+      }
       return {
         name: p.name,
         job: p.job.name,
@@ -660,6 +687,36 @@ function exportName(g, ext){
 function reportHTML(g, pid){
   const p = g.players[pid];
   E.initTrack(p);
+  const switchHTML = g.players.length > 1
+    ? `<div class="segmented segmented--sm sum-switch">
+        ${g.players.map(x=>`<button class="segmented__item ${x.id === p.id ? 'segmented__item--active' : ''}" data-sum-pid="${x.id}">${x.icon} ${esc(x.name)}</button>`).join('')}
+      </div>`
+    : '';
+  if(maskedOpponent(g, p)){
+    const nw = E.netWorth(p);
+    return `
+      <div class="modal__head"><h3>📊 本局复盘报告</h3>
+        <p class="muted">对局进行中已隐藏对手财务明细。</p></div>
+      <div class="modal__body">
+        <div class="sum-scroll">
+          ${switchHTML}
+          <div class="sec" data-masked-summary>
+            <div class="sec__title"><span>${p.icon} ${esc(p.name)} · 公开概览</span><span>${esc(p.job.name)}</span></div>
+            <div class="rowlist">
+              <div class="rowlist__row"><span>现金</span><b>${money(p.cash)}</b></div>
+              <div class="rowlist__row"><span>账面净资产</span><b>${money(nw)}</b></div>
+              <div class="rowlist__row"><span>当前状态</span><b>${p.out?'已出局':p.finished?'已完成人生':p.inFT?'财务自由圈':'老鼠赛跑'}</b></div>
+            </div>
+            <p class="hint" style="margin-top:10px">已关闭「显示对手财务明细」，对局进行中无法查看对手的私有收支科目、资产项目、借款与决策明细。切换到当前玩家、开启显示或本局结束后可查看完整复盘。</p>
+          </div>
+        </div>
+      </div>
+      <div class="modal__foot">
+        <button class="btn btn--tonal" data-sum-export-md>⬇️ 导出分析</button>
+        <button class="btn btn--text" data-sum-export-json>⬇️ 导出 JSON</button>
+        <button class="btn btn--text" data-sum-close>关闭</button>
+      </div>`;
+  }
   const m = collect(g, p);
   const out = outcomeOf(g, p);
   const sc = scoreOf(g, p, m);
@@ -732,12 +789,6 @@ function reportHTML(g, pid){
       <div class="sum-adv__n">${i + 1}</div>
       <div><div class="sum-adv__t">${esc(a.t)}</div><p class="sum-adv__d">${esc(a.d)}</p></div>
     </div>`).join('');
-
-  const switchHTML = g.players.length > 1
-    ? `<div class="segmented segmented--sm sum-switch">
-        ${g.players.map(x=>`<button class="segmented__item ${x.id === p.id ? 'segmented__item--active' : ''}" data-sum-pid="${x.id}">${x.icon} ${esc(x.name)}</button>`).join('')}
-      </div>`
-    : '';
 
   return `
     <div class="modal__head"><h3>📊 本局复盘报告</h3>

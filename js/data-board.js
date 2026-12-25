@@ -123,11 +123,17 @@ window.PORTFOLIOS = [
 window.SHORTABLE = ['600666','300999'];
 
 /* 游戏中的股票 / ETF 标的（代码均为虚构，仅用于游戏） */
+window.SYMBOL_ALIAS = {
+  '588888':'588000'
+};
 window.SYMBOLS = {
   '600666':{ nm:'白酒龙头',   base:10, board:'沪市主板' },
   '300999':{ nm:'新能源龙头', base:20, board:'创业板'   },
   '000777':{ nm:'医药白马',   base:5,  board:'深市主板' },
-  '588888':{ nm:'科创50ETF',  base:30, board:'科创板ETF' }
+  '588000':{ nm:'科创50ETF',  base:30, board:'科创板ETF' },
+  '510300':{ nm:'沪深300ETF', base:11, board:'宽基ETF' },
+  '513050':{ nm:'中概互联ETF', base:22, board:'跨境ETF' },
+  '512880':{ nm:'券商ETF',    base:43, board:'行业ETF' }
 };
 
 /* ---------- 游戏模式 ---------- */

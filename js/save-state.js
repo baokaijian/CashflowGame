@@ -26,6 +26,35 @@ function cleanTree(root){
   }
   visit(root,0);
 }
+function validatePendingNode(g, p, depth){
+  requireValue(depth <= 6 && obj(p) && PENDING.includes(p.type) && integer(p.p, 0, g.players.length-1), '待处理事件无效');
+  const opportunity = p.returnOpportunity || p;
+  if(p.returnOpportunity){
+    requireValue(p.type==='market' && obj(opportunity) && ['opportunity','opportunity202'].includes(opportunity.type) && opportunity.p===p.p && !opportunity.returnOpportunity, '行情返回事项无效');
+    for(const key of ['deal','market']) if(opportunity[key]!=null) cardRecord(opportunity[key]);
+    requireValue(obj(opportunity.market) && obj(opportunity.flow), '行情缺少原投资事项');
+  }
+  if(opportunity.flow){
+    const f=opportunity.flow, allowed=g.rule==='202'?['capgain','cashflow']:['small','big'];
+    requireValue(['opportunity','opportunity202'].includes(opportunity.type) && obj(f) && f.version===1 && obj(f.cards) && ['choices','deal'].includes(f.view), '投资进度无效');
+    requireValue((f.decision===null||['bought','skipped','transferred'].includes(f.decision)) && typeof f.marketDone==='boolean' && (opportunity.market||f.marketDone), '投资事项状态无效');
+    Object.entries(f.cards).forEach(([key,card])=>{requireValue(allowed.includes(key),'投资缓存方向无效');cardRecord(card);});
+  }
+  for(const k of ['card','market','deal']) if(p[k]!=null) cardRecord(p[k]);
+  if(p.choices) requireValue(Array.isArray(p.choices) && p.choices.every(x=>DECKS.includes(x)), '可选牌堆无效');
+  if(p.impact){
+    requireValue(obj(p.impact), '行情结算无效');
+    if(p.impact.forced) requireValue(Array.isArray(p.impact.forced) && p.impact.forced.every(obj), '强制结算记录无效');
+    if(p.impact.shortfalls) requireValue(Array.isArray(p.impact.shortfalls) && p.impact.shortfalls.every(obj), '强制平仓缺口记录无效');
+    if(p.impact.used!=null) requireValue(obj(p.impact.used), '行情限次记录无效');
+    if(p.impact.disaster!=null) requireValue(obj(p.impact.disaster) && obj(p.impact.disaster.resolved) && Array.isArray(p.impact.disaster.destroyedProperties), '灾害进度记录无效');
+  }
+  if(['market','doodad'].includes(p.type)) requireValue(obj(p.card), '待处理卡片缺失');
+  if(['deficit','charity','downsized','ftEvent'].includes(p.type)) requireValue(finite(p.amount) && p.amount>=0, '待处理金额无效');
+  if(p.type==='dream') requireValue(obj(p.dream) && finite(p.dream.cost), '梦想事件无效');
+  if(p.debtId!=null) requireValue(typeof p.debtId==='string' && p.debtId.length>0, '缺口编号无效');
+  if(p.returnPending!=null) validatePendingNode(g, p.returnPending, depth + 1);
+}
 function validate(data){
   requireValue(obj(data) && [1,VERSION].includes(data.v),'不是可恢复的游戏存档，或版本不支持；复盘报告不能用于恢复对局');
   if(data.v===VERSION)requireValue(data.format==='cashflow-save','完整存档格式不正确');
@@ -121,26 +150,15 @@ function validate(data){
     requireValue(d.draw.length+d.disc.length<=1000,'牌堆过大');
     d.draw.concat(d.disc).forEach(card=>{cardRecord(card);requireValue(typeof card.id==='string','卡片编号无效');});
   });
+  if(g.pendingDebts!=null){
+    requireValue(Array.isArray(g.pendingDebts) && g.pendingDebts.length<=100, '待处理资金缺口列表无效');
+    g.pendingDebts.forEach(d=>{
+      requireValue(obj(d) && typeof d.id==='string' && integer(d.pid,0,g.players.length-1) && finite(d.amount) && d.amount>0, '待处理资金缺口记录无效');
+      numbers(d,['totalLoss','cashUsed','price','round','turnNo']);
+    });
+  }
   if(g.pending){
-    const p=g.pending;requireValue(obj(p)&&PENDING.includes(p.type)&&integer(p.p,0,g.players.length-1),'待处理事件无效');
-    const opportunity=p.returnOpportunity||p;
-    if(p.returnOpportunity){
-      requireValue(p.type==='market'&&obj(opportunity)&&['opportunity','opportunity202'].includes(opportunity.type)&&opportunity.p===p.p&&!opportunity.returnOpportunity,'行情返回事项无效');
-      for(const key of ['deal','market'])if(opportunity[key]!=null)cardRecord(opportunity[key]);
-      requireValue(obj(opportunity.market)&&obj(opportunity.flow),'行情缺少原投资事项');
-    }
-    if(opportunity.flow){
-      const f=opportunity.flow,allowed=g.rule==='202'?['capgain','cashflow']:['small','big'];
-      requireValue(['opportunity','opportunity202'].includes(opportunity.type)&&obj(f)&&f.version===1&&obj(f.cards)&&['choices','deal'].includes(f.view),'投资进度无效');
-      requireValue((f.decision===null||['bought','skipped','transferred'].includes(f.decision))&&typeof f.marketDone==='boolean'&&(opportunity.market||f.marketDone),'投资事项状态无效');
-      Object.entries(f.cards).forEach(([key,card])=>{requireValue(allowed.includes(key),'投资缓存方向无效');cardRecord(card);});
-    }
-    for(const k of ['card','market','deal'])if(p[k]!=null)cardRecord(p[k]);
-    if(p.choices)requireValue(Array.isArray(p.choices)&&p.choices.every(x=>DECKS.includes(x)),'可选牌堆无效');
-    if(p.impact){requireValue(obj(p.impact),'行情结算无效');if(p.impact.forced)requireValue(Array.isArray(p.impact.forced)&&p.impact.forced.every(obj),'强制结算记录无效');}
-    if(['market','doodad'].includes(p.type))requireValue(obj(p.card),'待处理卡片缺失');
-    if(['deficit','charity','downsized','ftEvent'].includes(p.type))requireValue(finite(p.amount)&&p.amount>=0,'待处理金额无效');
-    if(p.type==='dream')requireValue(obj(p.dream)&&finite(p.dream.cost),'梦想事件无效');
+    validatePendingNode(g, g.pending, 0);
   }
   if(data.pendingDice!=null){
     requireValue(!data.rolled&&!g.pending&&!g.over&&Array.isArray(data.pendingDice)&&integer(data.pendingDice.length,1,3)&&data.pendingDice.every(x=>integer(x,1,6)),'待完成骰子无效');

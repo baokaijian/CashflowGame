@@ -4,6 +4,7 @@
 /* 人生模拟机制的行为验证：精力消耗 / 失业求职 / 入不敷出 / 休假 / 银翅膀 / 健康危机 */
 var OUT = [], STEPS = [], i = 0, guard = 0;
 function q(s){ return document.querySelector(s); }
+function qs(s){ return [].slice.call(document.querySelectorAll(s)); }
 function title(){ return (document.querySelector('#modal .modal__head h3') || {}).textContent || ''; }
 function mb(txt){
   return [].slice.call(document.querySelectorAll('#modal .modal__foot button'))
@@ -811,11 +812,36 @@ window.addEventListener('load', function(){
     window.UI.closeModal();
   });
 
-  step('AF 模板现金报表入口与实时账本', function(){return true;}, function(){
-    var a=fresh(),g=a.g,p=a.p,E=a.E,U=window.UiGame,R=window.UiCashReport;
-    q('[data-current-cash-report]').click();var cash=p.cash,net=E.settleCashflow(p);
+  step('AF 打开模板现金报表', function(){return true;}, function(){
+    var a=fresh();
+    C.af={g:a.g,p:a.p,E:a.E,cash:a.p.cash,net:a.E.settleCashflow(a.p),at:Date.now()};
+    q('[data-current-cash-report]').click();
     ok(title()==='查看现金报表'&&q('[data-cash-sheet]'),'点击现金报表入口打开模板式账单');
-    ok(q('[data-report-close]').getBoundingClientRect().bottom<=window.innerHeight,'长报表的关闭按钮始终在窗口内');
+  });
+  step('AF 模板现金报表交互与实时账本', function(){
+    var m=q('#modal'),btn=q('[data-report-close]');
+    if(!m||!btn)return false;
+    var cs=window.getComputedStyle(m);
+    var anims=m.getAnimations?m.getAnimations().filter(function(an){return an.playState==='running';}):[];
+    if(anims.length){
+      var elapsed=Date.now()-(C.af&&C.af.at||0);
+      anims.forEach(function(an){
+        var eff=an.effect&&an.effect.getComputedTiming?an.effect.getComputedTiming():null;
+        var dur=eff&&isFinite(eff.duration)?Number(eff.duration):0;
+        var finite=eff&&eff.iterations===1&&dur<=1000;
+        if(finite&&an.currentTime===0&&elapsed>=Math.max(60,dur)) an.finish();
+      });
+      anims=m.getAnimations().filter(function(an){return an.playState==='running';});
+      if(anims.length)return false;
+      cs=window.getComputedStyle(m);
+    }
+    return cs.animationName==='none'||cs.transform==='none'||cs.transform==='matrix(1, 0, 0, 1, 0, 0)';
+  }, function(){
+    var a=C.af,g=a.g,p=a.p,E=a.E,U=window.UiGame,cash=a.cash,net=a.net;
+    var closeBtn=q('[data-report-close]'),rect=closeBtn.getBoundingClientRect();
+    ok(rect.top>=0&&rect.left>=0&&rect.right<=window.innerWidth&&rect.bottom<=window.innerHeight&&rect.width>0&&rect.height>0,'长报表的关闭按钮始终在窗口内（bottom='+Math.round(rect.bottom)+'/'+window.innerHeight+'）');
+    var hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+    ok(!!hit&&(hit===closeBtn||closeBtn.contains(hit)),'长报表的关闭按钮位于视口内且未被遮挡可点击');
     ok(q('[data-report-monthly]').textContent===E.money(net)&&q('[data-report-annual]').textContent===E.money(E.settlementPlan(p).amount),'月净额与年净额读取实结账本');
     ok(q('[data-report-book-net]').textContent===E.money(E.netWorth(p))&&q('[data-report-value-net]').textContent===E.money(E.valuedNetWorth(g,p)),'资产负债表的账面和估值净资产正确');
     ok(window.Act.takeLoan(g,5000).ok,'为实时刷新验证增加信用贷');U.renderAll();
@@ -976,6 +1002,203 @@ window.addEventListener('load', function(){
     g.endAge=65;p.age=65;p.finished=true;delete p.cashflowPreview;U.saveState();U.tryRestore();g=window.Game.g;p=g.players[0];
     ok(g.endAge===70&&p.age===65&&!p.finished&&!q('#btnRoll').disabled,'旧档65岁等待状态延长后可继续至70岁');
     ok(q('#paneRules').textContent.indexOf('70 岁')>=0&&q('#paneSettings').textContent.indexOf('50 次年度结算')>=0,'续局规则与结算次数同步为70岁50年');
+    window.UI.closeModal();
+  });
+
+  step('AL 强平缺口、灾害必选、并购限次与期权过期界面',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AL. 强平缺口、灾害必选、并购限次与期权过期 ===');
+    var E=window.Engine,A=window.Act,U=window.UiGame;
+    /* 01 强平补款与刷新恢复 */
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['强平甲','强平乙']});
+    var g=window.Game.g,p1=g.players[1];
+    Object.keys(p1.assets).forEach(function(k){p1.assets[k]=[];});
+    p1.cash=1000;p1.shorts=[{symbol:'510300',shares:5000,price:3.5}];
+    p1.assets.realEstate.push({nm:'测试变现公寓',dp:100000,cost:200000,cf:800,rent:1200,tier:'apt'});
+    E.setPending(g,{type:'market',card:{id:'m-short-ui',kind:'stock',symbol:'510300',price:10},p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    ok(p1.cash===0&&g.pending&&g.pending.debtId&&g.pending.p===1&&g.pending.amount===31500,'强平亏损先扣净现金且不产生负现金，自动切入受影响玩家补款弹层');
+    ok(q('[data-debt-amount]')&&q('[data-debt-amount]').textContent===E.money(31500),'强平补款弹层展示精确缺口');
+    U.saveState();U.tryRestore();g=window.Game.g;p1=g.players[1];
+    ok(p1.cash===0&&g.pending&&g.pending.debtId&&g.pending.amount===31500,'强平缺口刷新后按原缺口恢复且不重复强平');
+    q('[data-sellone]').click();
+    ok(p1.cash>=31500&&!q('[data-ok]').disabled,'受影响玩家变卖资产后可立即支付缺口');
+    q('[data-ok]').click();
+    ok(!E.hasPendingDebts(g)&&p1.cash>=0&&g.pending&&g.pending.type==='market','付清强平缺口后回到原市场行情结算');
+    q('[data-ok]').click();ok(!g.pending,'原市场行情可正常结束');
+
+    /* 03 灾害必选且单处限损 */
+    window.startGame({rule:'202',mode:'solo',seed:42,names:['灾害核对']});
+    g=window.Game.g;var p=g.players[0];
+    Object.keys(p.assets).forEach(function(k){p.assets[k]=[];});
+    p.assets.realEstate.push(
+      {nm:'公寓甲',dp:100000,cost:300000,cf:1000,rent:1500,tier:'apt'},
+      {nm:'公寓乙',dp:120000,cost:350000,cf:1200,rent:1700,tier:'apt'}
+    );
+    var m33=window.DECK_MARKET_202.find(function(x){return x.id==='m33';});
+    E.setPending(g,{type:'market',card:m33,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    ok(q('[data-disaster-required]')&&q('[data-ok]').disabled,'M33 双公寓未选受灾房产前禁用完成市场结算');
+    q('[data-sell]').click();
+    ok(p.assets.realEstate.length===1&&!q('[data-sell]')&&!q('[data-ok]').disabled,'选损一处后不再提供第二处损毁并解锁完成市场结算');
+    q('[data-ok]').click();ok(!g.pending,'灾害处理后正常结束行情');
+
+    /* 04 并购限次择一 */
+    p.assets.business=[
+      {nm:'汽车经销店',cost:258000,cf:5500},
+      {nm:'连锁餐饮集团',cost:180000,cf:3800}
+    ];
+    p.cash=10000;
+    var m36=window.DECK_MARKET_202.find(function(x){return x.id==='m36';});
+    E.setPending(g,{type:'market',card:m36,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    ok(q('[data-business-limit]')&&qs('[data-sell]').length===2,'M36 并购展示限次提示与两家可选企业');
+    var firstSell=q('[data-sell]');firstSell.click();
+    ok(p.cash===10000+567600&&p.assets.business.length===1&&p.assets.business[0].nm==='连锁餐饮集团','M36 出售汽车经销店实收567600并保留连锁餐饮集团');
+    ok(!q('[data-sell]'),'M36 择一上限达成后不可再卖第二家');
+    firstSell.onclick();ok(p.cash===10000+567600&&p.assets.business.length===1,'旧并购按钮重复点击不再扣减或入账');
+    q('[data-ok]').click();
+
+    /* 05 期权满3回合立即过期 */
+    window.startGame({rule:'202',mode:'age',count:4,seed:42,names:['甲','乙','丙','丁']});
+    g=window.Game.g;p=g.players[0];p.cash=100000;
+    var cg7=window.DECK_CAPGAIN.find(function(x){return x.id==='cg7';});
+    ok(A.buyDeal(g,cg7).ok&&p.options[0].expiresAt===3,'4人局第0回合买入CG7后到期回合为3');
+    g.turnNo=3;E.expireOptions(g);U.renderAll();
+    U.onMenu('short');
+    ok(!q('[data-ex]')&&q('#modal').textContent.indexOf('持有期权')<0,'满3回合后做空期权面板不再显示已过期期权');
+    window.UI.closeModal();
+    var m7=window.DECK_MARKET_202.find(function(x){return x.id==='m07';});
+    E.setPending(g,{type:'market',card:m7,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    ok(!q('[data-sell]'),'M07 出现时已过期 CG7 不再可按 11900 兑现');
+    q('[data-ok]').click();
+  });
+
+  step('AM 终局只读、暂停封禁与单双人菜单布局',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AM. 终局只读、暂停封禁与菜单布局 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'solo',seed:42,names:['菜单核对']});
+    var g=window.Game.g,p=g.players[0];U.renderAll();
+    ok(q('#btnReport')&&!q('#railLeft [data-act="cash-report"]')&&!!q('[data-current-cash-report]'),'左侧栏仍保留财务报表总览，右侧财务面板保留查看现金报表入口');
+    ok(q('#drawer [data-act="trade"]').hidden&&q('#drawer [data-act="buyout"]').hidden,'单人模式抽屉隐藏玩家间交易与买断对手资产');
+    ok(!q('#paneSettings [data-act="trade"]')&&!q('#paneSettings [data-act="buyout"]'),'单人模式设置栏不展示玩家间交易与买断入口');
+
+    /* 70岁终局只读 */
+    p.age=70;p.settledYears=50;p.finished=true;g.over=true;g.winner=0;U.renderAll();
+    ok(q('#paneSettings [data-act="loan"]').disabled&&q('#drawer [data-act="loan"]').disabled,'单人70岁终局后设置栏与抽屉的贷款入口均已禁用');
+    var cashBefore=p.cash;U.onMenu('loan');
+    ok(q('#modalHost').hidden&&p.cash===cashBefore,'终局点击贷款入口被拦截，不弹出贷款窗口也不改变现金');
+
+    /* 多人暂停封禁与菜单恢复 */
+    window.startGame({rule:'101',mode:'age',count:2,seed:42,names:['暂停甲','暂停乙']});
+    g=window.Game.g;p=g.players[0];U.renderAll();
+    ok(!q('#drawer [data-act="trade"]').hidden&&q('#drawer [data-act="buyout"]').hidden,'101 多人模式恢复玩家间交易并继续隐藏202专属买断入口');
+    p.pausedThisTurn=true;U.renderAll();
+    ok(q('#paneSettings [data-act="loan"]').disabled&&q('#paneSettings [data-act="trade"]').disabled,'多人暂停回合中设置栏禁用贷款与交易');
+    U.onMenu('trade');ok(q('#modalHost').hidden,'多人暂停回合中无法通过菜单打开玩家间交易');
+
+    window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['买断甲','买断乙']});
+    g=window.Game.g;U.renderAll();
+    ok(!q('#drawer [data-act="trade"]').hidden&&!q('#drawer [data-act="buyout"]').hidden,'202 多人模式抽屉同时显示玩家间交易与买断入口');
+    ok(!!q('#paneSettings [data-act="buyout"]'),'202 多人模式设置栏显示买断入口');
+  });
+
+  step('AN 自由圈统一账本、终局口径与精确补贷',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AN. 自由圈统一账本、终局口径与精确补贷 ===');
+    var E=window.Engine,A=window.Act,U=window.UiGame;
+    /* 07 101 单人种子1 出圈后总览与现金报表一致 */
+    window.UI.closeModal();window.startGame({rule:'101',mode:'solo',seed:1,names:['自由圈核对']});
+    var g=window.Game.g,p=g.players[0];
+    p.assets.business.push({nm:'测试稳定企业',cost:10000,cf:6000});
+    ok(A.escapeRatRace(g).ok&&p.inFT,'101 单人种子1 购入6000被动企业后成功进入自由圈');
+    U.renderAll();
+    var expected=E.settleCashflow(p);
+    ok(expected===4065,'101 单人种子1 自由圈月净额实结为 ¥4,065/月');
+    U.onMenu('finance');
+    ok(q('#modal').textContent.indexOf(E.money(expected))>=0&&q('#modal').textContent.indexOf('自由圈账本')>=0,'财务总览显示自由圈账本月净额 ¥4,065/月');
+    window.UI.closeModal();
+    q('[data-current-cash-report]').click();
+    ok(q('[data-report-monthly]').textContent===E.money(expected),'实时现金报表月净额与财务总览一致');
+    window.UI.closeModal();
+
+    /* 08 终局战绩区分已实结与预期年净额 */
+    E.buildSoloResult(g);U.winnerModal();
+    var resTxt=q('#modal').textContent;
+    ok(resTxt.indexOf('最近年度实结')>=0&&resTxt.indexOf('当前月净现金流')>=0&&resTxt.indexOf('未来年度预计净额')>=0,'单人终局战绩清楚区分实结年净额、当前月净额与未来一年预期');
+    ok(resTxt.indexOf('尚未结算')>=0,'未经历发薪结算时明确标示尚未结算，不混为预期值');
+    window.UI.closeModal();
+
+    /* 09 精确1元补贷与防重复入账 */
+    window.startGame({rule:'101',mode:'solo',seed:42,names:['补贷核对']});
+    g=window.Game.g;p=g.players[0];p.cash=1000;
+    E.setPending(g,{type:'doodad',card:{id:'dd-exact',nm:'精确补款测试',cost:2234},cost:{cost:2234,base:2234,added:0,factor:1,lv:1,levelName:'L1',why:'',kind:'basic',damp:1}});
+    window.UiPending.showPending();
+    q('[data-short-loan]').click();
+    var inp=q('#loanAmt'),footBtns=qs('#modal .modal__foot button');
+    ok(inp&&inp.value==='1234'&&inp.min==='1','现金1000应付2234时贷款中心按最小1元单位精确预填1234');
+    ok(footBtns.length>=2&&footBtns[0].hasAttribute('data-loan')&&footBtns[1].hasAttribute('data-close'),'贷款弹窗页脚保持确认借款在前、关闭在后');
+    footBtns[1].click();
+    ok(g.pending&&g.pending.type==='doodad'&&title().indexOf('额外支出')>=0&&p.cash===1000,'取消借款返回原待处理卡片且不扣款不入账');
+    q('[data-short-loan]').click();
+    var borrowBtn=q('[data-loan]');borrowBtn.click();
+    ok(p.cash===2234,'确认借款精确补足1234元至2234元');
+    borrowBtn.onclick();
+    ok(p.cash===2234,'旧确认借款按钮重复触发不二次放款');
+    window.UI.closeModal();
+  });
+
+  step('AO 隐藏对手财务明细全链路脱敏',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AO. 隐藏对手财务明细全链路脱敏 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'101',mode:'age',count:2,seed:42,names:['透明甲','保密乙']});
+    var g=window.Game.g,p1=g.players[1];
+    p1.cash=765432;p1.assets.business.push({nm:'保密独有餐馆',cost:88888,cf:1234});
+    p1.liabs.bank=25000;p1.pos=1;E.movePlayer(g,p1,1);
+    E.log(g,p1.name+' 买下保密独有餐馆 ¥88,888','good',p1.name);
+    var rawLen=g.log.length,rawJson=JSON.stringify(g.log);
+    window.UI.Setup.showAll=false;U.renderAll();
+    var logTxt=q('#paneLog').textContent;
+    ok(logTxt.indexOf('已隐藏对手私有财务变动与明细')>=0&&logTxt.indexOf('¥88,888')<0&&logTxt.indexOf('保密独有餐馆')<0&&!q('#paneLog .log__audit'),'关闭显示对手财务明细后日志正文、摘要与对账折叠均隐藏对手私有项目与逐笔金额');
+    U.onMenu('finance');
+    var ovTxt=q('[data-overview-player="1"]').textContent;
+    ok(ovTxt.indexOf('已隐藏对手财务明细')>=0&&ovTxt.indexOf('总支出')<0&&ovTxt.indexOf('工资')<0,'财务总览保留对手公开概览并隐藏私有收支科目');
+    window.UI.closeModal();
+    U.showPlayerDetail(1);
+    var detTxt=q('#modal').textContent;
+    ok(detTxt.indexOf('不显示对手财务明细')>=0&&detTxt.indexOf('保密独有餐馆')<0&&!q('[data-cash-report]'),'对手详情仅展示公开概览，隐藏独有项目与现金报表入口');
+    window.UI.closeModal();
+    var repHtml=window.UiSummary.reportHTML(g,1),repMd=window.UiSummary.exportMarkdown(g),repJs=window.UiSummary.exportJSON(g);
+    ok(repHtml.indexOf('data-masked-summary')>=0&&repHtml.indexOf('保密独有餐馆')<0,'复盘HTML隐藏对手私有项目与收支明细');
+    ok(repMd.indexOf('显示对手财务明细')>=0&&repMd.indexOf('保密独有餐馆')<0&&repJs.indexOf('"masked": true')>=0&&repJs.indexOf('保密独有餐馆')<0,'复盘 Markdown 与 JSON 导出同样隐藏对手私有明细');
+    window.UI.Setup.showAll=true;U.renderAll();
+    ok(g.log.length===rawLen&&JSON.stringify(g.log)===rawJson&&q('#paneLog').textContent.indexOf('¥88,888')>=0,'重新开启显示对手财务明细后完整历史日志原样恢复');
+  });
+
+  step('AP 202 多人自由圈买断对手资产',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AP. 202 多人自由圈买断对手资产 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['收购甲','标的乙']});
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+    p0.inFT=true;p0.cash=2000000;
+    Object.keys(p1.assets).forEach(function(k){p1.assets[k]=[];});
+    p1.cash=5000;
+    p1.assets.business.push({nm:'目标餐馆',cost:100000,cf:2000});
+    p1.assets.realEstate.push({nm:'目标商铺',dp:100000,cost:300000,cf:1500,rent:2500});
+    p1.assets.stocks.push({symbol:'510300',shares:1000,cost:3.5});
+    p1.assets.savings.push({nm:'目标存单',principal:20000,cost:20000,rate:0.03,cf:50});
+    U.renderAll();
+    U.onMenu('buyout');
+    ok(title().indexOf('买断对手资产')>=0&&q('[data-buyout-pick="1"]'),'202 多人自由圈打开买断面板并列出可买断目标');
+    q('[data-buyout-pick="1"]').click();
+    ok(title().indexOf('确认买断')>=0&&q('#modal').textContent.indexOf('¥300,000')>=0,'点击目标进入二次确认弹层并核对1.5倍报价300000');
+    q('[data-cancel]').click();
+    ok(title().indexOf('买断对手资产')>=0&&!p1.out&&p0.cash===2000000,'取消二次确认返回列表且不修改任何资产或现金');
+    q('[data-buyout-pick="1"]').click();
+    var confirmBtn=q('[data-confirm-buyout]');confirmBtn.click();
+    ok(p0.cash===1700000&&p1.cash===305000&&p1.out,'确认买断扣除1.5倍报价300000，对手入账并立即出局');
+    ok(p0.assets.business.some(function(x){return x.nm==='目标餐馆';})&&p0.assets.realEstate.some(function(x){return x.nm==='目标商铺';}),'企业与房产已完整转移至买方名下');
+    ok(p1.assets.business.length===0&&p1.assets.realEstate.length===0&&p1.assets.stocks.length===1&&p1.assets.savings.length===1,'股票与存款仍保留在目标玩家名下');
+    confirmBtn.onclick();ok(p0.cash===1700000,'重复点击买断确认按钮不二次扣款');
     window.UI.closeModal();
   });
 

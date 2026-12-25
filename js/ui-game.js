@@ -225,9 +225,22 @@ function renderAll(){
    单人模式没有对手，留着它们只会让人点进去看到一张空表。
    注意这里是【隐藏】而不是删除 —— 切回多人模式时要能原样回来。 */
 function syncDrawerForMode(g){
-  const solo = E.isSolo(g);
+  const solo = E.isSolo(g), cur = E.current(g);
   const t = document.querySelector('.drawer__item[data-act="trade"]');
   if(t) t.hidden = solo;
+  const bo = document.querySelector('.drawer__item[data-act="buyout"]');
+  if(bo){
+    bo.hidden = solo || g.rule !== '202';
+    bo.disabled = !!(g && (!cur.inFT || E.actionBlockReason(g, cur, 'buyout')));
+  }
+  const setDisabled = (act, kind) => {
+    const el = document.querySelector(`.drawer__item[data-act="${act}"]`);
+    if(!el) return;
+    el.disabled = !!(g && E.actionBlockReason(g, cur, kind));
+  };
+  setDisabled('loan', 'loan');
+  setDisabled('trade', 'trade');
+  setDisabled('surrender', 'surrender');
 }
 window.renderAll = renderAll;
 
@@ -493,8 +506,8 @@ function renderFinance(){
             <span>核心：<b>${esc(st.tension)}</b></span>
           </div>
           <div class="stage-card__vals">
-            <span>主动收入 <b>${money(p.salary)}</b>${p.retired ? '（养老金）' : '（工资）'}</span>
-            <span>生活支出 <b>×${p.lifeCoef}</b></span>
+            <span>主动收入 <b>${p.inFT ? '¥0（自由圈不计）' : money(p.salary)}</b>${p.inFT ? '' : (p.retired ? '（养老金）' : '（工资）')}</span>
+            <span>生活支出 <b>×${p.lifeCoef}${p.inFT ? ` · 自由圈 ×${(window.LIFEBASE.freeTrackMult||1).toFixed(2)}` : ''}</b></span>
             <span>赡养 <b>${p.elderCare > 0 ? money(p.elderCare) + '/月' : '无'}</b></span>
             <span>精力上限 <b>${E.energyMax(g, p)}</b></span>
           </div>
@@ -547,6 +560,25 @@ function renderFinance(){
 }
 
 /* ------------------------------ 日志 / 规则 / 设置 ------------------------------ */
+function isOpponentMasked(g, pid){
+  return !!(g && !g.over && U.Setup.showAll === false && pid !== E.current(g).id);
+}
+function logPrivacyState(g, entry){
+  if(!g || g.over || U.Setup.showAll !== false) return 'show';
+  const cur = E.current(g);
+  if(!entry || !cur) return 'show';
+  const text = String(entry.text || '');
+  // 没有指向特定玩家时：检查是否仅为他人的共享外私有条目
+  const who = entry.who || '';
+  if(!who) return 'show';
+  if(who === cur.name) return 'show';
+  // 与当前玩家共同发生的交易（转让 / 联合购买 / 买断）保持可见
+  if(text.includes(cur.name)) return 'show';
+  // 公开里程碑状态保留不含明细的公开文本（隐藏私有科目与展开详情）
+  if(/(跳出老鼠赛跑|进入财务自由圈|买下梦想|获胜|宣告破产|破产出局|主动认输|资产被买断|本回合暂停|完成人生结算|健康亮红灯)/.test(text))
+    return 'public-no-detail';
+  return 'mask';
+}
 function renderLog(){
   const host = $('#paneLog');
   // 早期对账日志把差额放在账单后；展示时前置原因，保留原始凭据内容。
@@ -576,10 +608,15 @@ function renderLog(){
       ${s.nextChanges&&s.nextChanges.length?`<p class="hint">结算后下年预计变化：${s.nextChanges.filter(x=>x.key!=='rounding').slice(0,3).map(x=>`${esc(x.label)} ${sign(x.delta)} / 年`).join('；')}。完整原因见明细。</p>`:''}
     </div>`;
   };
-  host.innerHTML = '<div class="log">' + Game.g.log.map(l=>
-    `<div class="log__item log__item--${l.type}">${l.text.includes('一次结算（覆盖') ? '<span class="muted">【旧规则历史记录】</span>' : ''}${l.who?`<span class="log__who">${esc(l.who)}：</span>`:''}${esc(l.text)}${overview(l)}${Array.isArray(l.cashflowDetails)?
-      `<details class="log__audit"><summary>${l.cashflowSummary&&l.cashflowSummary.kind==='preview'?'查看月净额与年度预期的变化原因':'查看年度对账明细与变化原因'}</summary>${auditLines(l).map(line=>`<p>${esc(line)}</p>`).join('')}</details>`:''}</div>`
-  ).join('') + '</div>';
+  host.innerHTML = '<div class="log">' + Game.g.log.map(l=>{
+    const privacy = logPrivacyState(Game.g, l);
+    if(privacy === 'mask'){
+      return `<div class="log__item log__item--info" data-masked-log><span class="log__who">${esc(l.who)}：</span><span class="muted">已隐藏对手私有财务变动与明细（开启「显示对手财务明细」或轮到该玩家时可查看）</span></div>`;
+    }
+    const showDetails = privacy === 'show';
+    return `<div class="log__item log__item--${l.type}">${l.text.includes('一次结算（覆盖') ? '<span class="muted">【旧规则历史记录】</span>' : ''}${l.who?`<span class="log__who">${esc(l.who)}：</span>`:''}${esc(l.text)}${showDetails ? overview(l) : ''}${showDetails && Array.isArray(l.cashflowDetails)?
+      `<details class="log__audit"><summary>${l.cashflowSummary&&l.cashflowSummary.kind==='preview'?'查看月净额与年度预期的变化原因':'查看年度对账明细与变化原因'}</summary>${auditLines(l).map(line=>`<p>${esc(line)}</p>`).join('')}</details>`:''}</div>`;
+  }).join('') + '</div>';
 }
 function renderRules(){
   const g = Game.g;
@@ -721,7 +758,7 @@ function renderSettings(){
         <div class="rowlist__row"><span>当前轮次</span><b>第 ${g.round} 轮${E.isAgeMode(g) ? ` / 共 ${E.maxYears(g)} 次年度结算，轮数不限` : ''}</b></div>
         ${E.isAgeMode(g) ? `<div class="rowlist__row"><span>当前年龄</span><b>${E.ageOf(g)} 岁 · 距终龄 ${E.yearsLeft(g)} 年</b></div>` : ''}
         <div class="rowlist__row"><span>人生阶段</span><b>${esc(p.lifeStage||'')} · ${esc(p.salaryPhase||'')}</b></div>
-        <div class="rowlist__row"><span>收入系数</span><b>×${(p.salaryMult||1).toFixed(2)} → 实发 ${money(p.salary)}</b></div>
+        <div class="rowlist__row"><span>${p.inFT ? '账本口径' : '收入系数'}</span><b>${p.inFT ? `自由圈账本（不计工资）· 月净 ${money(E.settleCashflow(p))}` : `×${(p.salaryMult||1).toFixed(2)} → 实发 ${money(p.salary)}`}</b></div>
         <div class="rowlist__row"><span>精力</span><b>${Math.round(p.energy)} / ${E.energyMax(g,p)}</b></div>
         ${p.medicalExp>0?`<div class="rowlist__row"><span>医疗支出</span><b class="neg">${money(p.medicalExp)}/月 · 剩 ${p.crisisTurns} 回合</b></div>`:''}
         <div class="rowlist__row"><span>行情卡已抽</span><b>${g.marketDrawn}${g.rule==='202'?' / 25':' 张'}</b></div>
@@ -731,11 +768,12 @@ function renderSettings(){
       <div class="sec__title">操作</div>
       <button class="btn btn--primary btn--block" data-act="cash-report" style="margin-bottom:8px">查看现金报表</button>
       <button class="btn btn--tonal btn--block" data-act="finance" style="margin-bottom:8px">财务报表总览</button>
-      <button class="btn btn--tonal btn--block" data-act="loan" style="margin-bottom:8px">贷款管家（提前还款）</button>
-      <button class="btn btn--tonal btn--block" data-act="trade" style="margin-bottom:8px">玩家间交易</button>
-      ${g.rule==='202'?`<button class="btn btn--tonal btn--block" data-act="short" style="margin-bottom:8px">融券做空 / 期权操作</button>`:''}
+      <button class="btn btn--tonal btn--block" data-act="loan" style="margin-bottom:8px" ${E.actionBlockReason(g,p,'loan')?'disabled':''}>贷款管家（提前还款）</button>
+      ${E.isSolo(g)?'':`<button class="btn btn--tonal btn--block" data-act="trade" style="margin-bottom:8px" ${E.actionBlockReason(g,p,'trade')?'disabled':''}>玩家间交易</button>`}
+      ${!E.isSolo(g) && g.rule==='202'?`<button class="btn btn--tonal btn--block" data-act="buyout" style="margin-bottom:8px" ${(!p.inFT || E.actionBlockReason(g,p,'buyout'))?'disabled':''}>🏢 买断对手资产</button>`:''}
+      ${g.rule==='202'?`<button class="btn btn--tonal btn--block" data-act="short" style="margin-bottom:8px" ${E.actionBlockReason(g,p,'short')?'disabled':''}>融券做空 / 期权操作</button>`:''}
       <button class="btn btn--primary btn--block" data-act="summary" style="margin-bottom:8px">📊 本局复盘报告</button>
-      <button class="btn btn--outline btn--block" data-act="surrender" style="margin-bottom:8px">🏳️ 主动认输</button>
+      <button class="btn btn--outline btn--block" data-act="surrender" style="margin-bottom:8px" ${E.actionBlockReason(g,p,'surrender')?'disabled':''}>🏳️ 主动认输</button>
       <button class="btn btn--outline btn--block" data-act="restart">重新开始</button>
     </div>`;
   renderSaveStatus();
@@ -797,7 +835,9 @@ function updateActions(){
   const g = Game.g, p = E.current(g);
   const btnRoll = $('#btnRoll'), label = $('#btnRollLabel'), endBtn = $('#btnEndTurn');
   const n = E.diceCount(g, p);
-  const pendingBusy = !!g.pending;
+  const debtBusy = !g.over && E.hasPendingDebts(g);
+  if(debtBusy && !(g.pending && g.pending.debtId)) E.activatePendingDebt(g);
+  const pendingBusy = !!g.pending || debtBusy;
   const paused = !!p.pausedThisTurn && !g.over;      /* 本回合暂停：回合仍是他的，但不能行动 */
   const canEnd = (Game.rolled || paused || E.lifeComplete(g, p)) && !pendingBusy && !g.over;
 
@@ -913,7 +953,7 @@ function updateActions(){
 /* ------------------------------ 回合流程 ------------------------------ */
 function roll(){
   const g = Game.g, p = E.current(g);
-  if(g.over || g.pending || Game.rolled || Game.animating || E.lifeComplete(g, p)) return;
+  if(g.over || g.pending || E.hasPendingDebts(g) || Game.rolled || Game.animating || E.lifeComplete(g, p)) return;
   if(p.pausedThisTurn) return U.toast(`<b>${esc(p.name)}</b> 本回合暂停，不能行动`, 'err');
   /* 掷骰前把视图拉回当前玩家自己的圈：否则「查看另一条跑道」时掷骰，
      他的棋子在屏幕上根本不动，看起来就像回合没有轮到他。 */
@@ -966,6 +1006,11 @@ function finishRoll(dice){
 function endTurn(){
   const g = Game.g;
   if(g.over) return;
+  if(E.hasPendingDebts(g)){
+    E.activatePendingDebt(g);
+    if(window.UiPending) window.UiPending.showPending();
+    return U.toast('请先完成强制平仓资金缺口处理，回合才能继续', 'err');
+  }
   if(g.pending) return U.toast('请先处理当前卡片，回合才能继续', 'err');
   /* 防连点：结束回合是「交棒」动作，双击会一次吃掉下一位的整个回合 */
   const now = Date.now();
@@ -1015,8 +1060,12 @@ function onMenu(act){
     if(act==='help') openHelp();
     return;
   }
-  if(E.lifeComplete(g, E.current(g)) && ['trade','short','surrender'].includes(act))
-    return U.toast('已到达终龄，请结束回合完成人生结算。', 'info');
+  const cur = E.current(g);
+  const actionMap = { loan:'loan', trade:'trade', buyout:'buyout', short:'short', surrender:'surrender' };
+  if(actionMap[act]){
+    const blocked = E.actionBlockReason(g, cur, actionMap[act]);
+    if(blocked) return U.toast(blocked, 'info');
+  }
   switch(act){
     case 'cash-report': window.UiCashReport.open(); break;
     case 'finance': openFinanceOverview(); break;
@@ -1040,6 +1089,9 @@ function onMenu(act){
          看到「改用机构转让」才知道该怎么做。 */
       if(E.isSolo(g)) return U.toast('单人模式没有其他玩家：没有玩家间交易，遇到投资机会只能「买入」或「放弃」。', 'info');
       openTrade(); break;
+    case 'buyout':
+      if(E.isSolo(g) || g.rule !== '202') return U.toast('买断对手资产仅在 202 多人模式的财务自由圈可用。', 'info');
+      openBuyoutPanel(); break;
     case 'short': openShortPanel(); break;
     case 'summary': window.UiSummary.openSummary(); break;
     case 'surrender': surrenderFlow(); break;
@@ -1097,16 +1149,33 @@ function openFinanceOverview(){
           <span>${esc(p.job.name)} · ${p.out?'出局':p.finished?'已完成人生':(p.inFT?'财务自由圈':'老鼠赛跑')}</span></div>`).join('')}
       </div>
       ${g.players.map(p=>{
-        const f = E.finance(p);
-        return `<div class="sec">
-          <div class="sec__title"><span>${esc(p.name)}</span><span>${money(f.cashflow)}/月</span></div>
+        const f = E.finance(p), ft = p.inFT ? E.ftFinance(p) : null, plan = E.settlementPlan(p);
+        const monthly = E.settleCashflow(p);
+        const mask = isOpponentMasked(g, p.id);
+        return `<div class="sec" data-overview-player="${p.id}">
+          <div class="sec__title"><span>${esc(p.name)}${p.inFT ? ' · 自由圈账本' : ''}</span><span data-overview-monthly class="${monthly<0?'neg':''}">${money(monthly)}/月</span></div>
           <div class="rowlist">
-            <div class="rowlist__row"><span>工资</span><b>${money(f.inc.salary)}</b></div>
-            <div class="rowlist__row"><span>被动收入（年）</span><b>${money(E.annual(f.passive))}</b></div>
-            <div class="rowlist__row"><span>总支出</span><b>${money(f.totalExpenses)}</b></div>
-            <div class="rowlist__row"><span>现金 / 净资产</span><b>${money(p.cash)} / ${money(E.netWorth(p))}</b></div>
-            ${p.inFT?`<div class="rowlist__row"><span>分红收入（年·毛额）</span><b>${money(E.annual(E.ftMonthly(p)))}</b></div>`:''}
-          </div></div>`;
+            ${mask ? `
+              <div class="rowlist__row"><span>资产概览</span><b>房产 ${p.assets.realEstate.length} 处 · 企业 ${p.assets.business.length + p.assets.ftBusiness.length} 家 · 股票 ${p.assets.stocks.reduce((s,x)=>s+x.shares,0)} 股</b></div>
+              <div class="rowlist__row"><span>下年预计净额</span><b>${money(plan.amount)}</b></div>
+              <div class="rowlist__row"><span>被动收入（年）</span><b>${money(E.annual(f.passive))}</b></div>
+              <div class="rowlist__row"><span>现金 / 净资产</span><b>${money(p.cash)} / ${money(E.netWorth(p))}</b></div>
+              <p class="hint" style="margin-top:6px">已隐藏对手财务明细，仅展示公开概览。</p>
+            ` : `
+              ${p.inFT
+                ? `<div class="rowlist__row"><span>自由圈分红（月·毛额）</span><b>${money(ft.income)}</b></div>
+                   <div class="rowlist__row"><span>工资 / 养老金</span><b>¥0（自由圈不计入）</b></div>
+                   <div class="rowlist__row"><span>自由圈总支出（月）</span><b>${money(ft.expense)}</b></div>`
+                : `<div class="rowlist__row"><span>${p.retired ? '养老金' : '工资'}（月）</span><b>${money(f.inc.salary)}</b></div>
+                   <div class="rowlist__row"><span>被动收入（年）</span><b>${money(E.annual(f.passive))}</b></div>
+                   <div class="rowlist__row"><span>总支出（月）</span><b>${money(f.totalExpenses)}</b></div>`}
+              <div class="rowlist__row"><span>下年预计净额（含实际还贷）</span><b class="${plan.amount<0?'neg':''}">${money(plan.amount)}</b></div>
+              <div class="rowlist__row"><span>现金 / 净资产</span><b>${money(p.cash)} / ${money(E.netWorth(p))}</b></div>
+              ${p.inFT?`<div class="rowlist__row"><span>分红收入（年·毛额）</span><b>${money(E.annual(ft.income))}</b></div>`:''}
+            `}
+          </div>
+          ${mask ? '<p class="hint">已隐藏对手私有收支明细，仅展示公开概览。</p>' : ''}
+        </div>`;
       }).join('')}
     </div>
     <div class="modal__foot"><button class="btn btn--primary" data-close>关闭</button></div>`,
@@ -1201,14 +1270,20 @@ function paintPreview(m, g, p){
 /* 多头等级 → 语义色：正常 / 关注 / 较集中 / 多头 */
 const MULTI_TONE = { '正常':'var(--green)', '关注':'var(--accent)', '较集中':'var(--orange)', '多头':'var(--red)' };
 
-function openLoanCenter(key, preset){
-  const g = Game.g, p = E.current(g);
+function openLoanCenter(key, preset, playerId){
+  const g = Game.g;
+  const pid = playerId == null ? g.cur : playerId;
+  const p = g.players[pid] || E.current(g);
+  const loanBlock = E.actionBlockReason(g, p, 'loan');
+  if(loanBlock) return U.toast(loanBlock, 'err');
+  const canPrepayNow = !E.actionBlockReason(g, p, 'prepay');
   const fromCard = !!g.pending;    /* 从卡片里的「先贷款 / 贷款补足」进来时，本轮卡片还未结算 */
   const purchase = fromCard && g.pending.deal && g.pending.deal.kind === 'realestate'
     ? g.pending.deal : null;
   const partnerPlan = purchase && E.isSolo(g) && purchase.joint && g.pending.useOrgPartner
     ? A.orgPartnerPlan(g,purchase,g.pending.orgPartnerId) : null;
   if(key !== undefined) LoanUI.key = key;
+  if(!canPrepayNow) LoanUI.key = null;
   if(LoanUI.key && E.loanInfo(p, LoanUI.key).balance <= 0) LoanUI.key = null;
   /* 统一退路：贷款弹层是从卡片里顶上来的，关闭后必须把那张卡片还给玩家。
      否则会留下「没有弹层 + pending 残留」的状态 —— 掷骰禁用、结束回合隐藏，回合卡死。 */
@@ -1219,11 +1294,10 @@ function openLoanCenter(key, preset){
     if(gg && gg.pending && window.UiPending) window.UiPending.showPending();
     renderAll();
   };
-  const startAmt = Math.max(100, Math.round((preset || 1000) / 100) * 100);
-  /* 授信档案与界面读同一份判定：面板上写的额度、按钮是否可用、
-     实际能借到多少，全部来自 Engine.creditProfile —— 不允许界面自己算。 */
-  const cp = E.creditProfile(g, p) || { ok:false, available:0, limit:0, used:0, score:1,
-    grade:{key:'—',label:'—'}, monthlyIncome:0, dtiNow:0, maxDTI:0.55, reasons:['无法评估授信。'] };
+  /* 统一补足计划与授信判定来自引擎：按最小单位（1 元）恰好补足，绝不超过可贷额度 */
+  const fill = E.loanFillPlan(g, p, preset);
+  const cp = fill.credit;
+  const startAmt = fill.suggested;
   const loans = E.LOAN_KEYS.map(k=>E.loanInfo(p, k)).filter(i=>i.balance > 0);
   const debt = loans.reduce((s2,i)=>s2+i.balance, 0);
   const dueSum = E.settlementPlan(p).loanTotal;
@@ -1317,9 +1391,20 @@ function openLoanCenter(key, preset){
           </div>`).join('')}
         </div>
       </details>` : '<p class="hint">目前没有可抵押的资产。</p>'}
+      ${fill.isFill ? `<div class="sec" data-loan-fill-plan style="margin-top:12px">
+        <div class="sec__title">本次补足计划（最小单位 ¥1）</div>
+        <div class="rowlist">
+          <div class="rowlist__row"><span>本次尚缺现金</span><b class="neg">${money(fill.need)}</b></div>
+          <div class="rowlist__row"><span>默认预填借款</span><b>${money(fill.suggested)}（预计新增月息 ${money(fill.monthlyInterest)}）</b></div>
+          ${fill.remainingShortfall > 0 ? `<div class="rowlist__row"><span>借满后仍差</span><b class="neg">${money(fill.remainingShortfall)}</b></div>` : ''}
+        </div>
+        <p class="hint ${fill.remainingShortfall > 0 ? 'neg' : ''}">${fill.remainingShortfall > 0
+          ? `可贷额度 ${money(fill.available)} 不足以一次补足本次缺口；借入后仍差 ${money(fill.remainingShortfall)}，请返回继续变卖资产。`
+          : `已按最小单位预填 ${money(fill.suggested)}，确认借款后刚好足以支付本次款项。`}</p>
+      </div>` : ''}
       <div class="number-row">
         <div class="stepper">
-          <button data-minus ${cp.ok?'':'disabled'}>−</button><input id="loanAmt" type="number" value="${Math.min(startAmt, Math.max(0, cp.available))}" min="100" step="100" ${cp.ok?'':'disabled'}><button data-plus ${cp.ok?'':'disabled'}>+</button>
+          <button data-minus ${cp.ok?'':'disabled'}>−</button><input id="loanAmt" type="number" value="${startAmt}" min="1" max="${Math.max(1, cp.available)}" step="100" ${cp.ok?'':'disabled'}><button data-plus ${cp.ok?'':'disabled'}>+</button>
         </div>
         ${[1000,5000,10000,20000].filter(v=>v<=cp.available).map(v=>`<button class="btn btn--s btn--outline" data-set="${v}">${money(v)}</button>`).join('')}
       </div>
@@ -1332,20 +1417,24 @@ function openLoanCenter(key, preset){
     { onDismiss: backFromLoan,                    /* ESC / 点遮罩同样回到卡片 */
       onMount(m){
       const input = $('#loanAmt',m);
-      $('[data-minus]',m).onclick = ()=>{ input.value = Math.max(100, (+input.value)-100); };
-      $('[data-plus]',m).onclick  = ()=>{ input.value = (+input.value)+100; };
+      $('[data-minus]',m).onclick = ()=>{ input.value = Math.max(1, (+input.value)-100); };
+      $('[data-plus]',m).onclick  = ()=>{ input.value = Math.min(cp.available, (+input.value)+100); };
       $$('[data-set]',m).forEach(b=>b.onclick=()=>{ input.value = b.dataset.set; });
       $('[data-close]',m).onclick = backFromLoan;
-      $('[data-loan]',m).onclick = ()=>{
-        const r = A.takeLoan(g, Math.round(+input.value||0));
-        if(!r.ok) return U.toast(r.msg,'err');
+      const loanBtn = $('[data-loan]',m);
+      loanBtn.onclick = ()=>{
+        if(loanBtn.disabled || !loanBtn.isConnected || Game.g !== g) return;
+        loanBtn.disabled = true;
+        const r = A.takeLoan(g, Math.round(+input.value||0), p.id);
+        if(!r.ok){ loanBtn.disabled = false; return U.toast(r.msg,'err'); }
         backFromLoan();
         U.toast('贷款到账','ok');
       };
       /* 选中某笔贷款 → 展开操作区 */
       $$('[data-pick]',m).forEach(b=>b.onclick = ()=>{
+        if(!canPrepayNow) return U.toast('请先完成当前缺口补款，再操作提前还款。','info');
         LoanUI.key = b.dataset.pick;
-        openLoanCenter(LoanUI.key);
+        openLoanCenter(LoanUI.key, preset, p.id);
       });
       const ppInput = $('#ppAmt', m);
       if(ppInput){
@@ -1384,10 +1473,12 @@ function openLoanCenter(key, preset){
     }});
 }
 /* 兼容旧调用名（资金不足面板会用它并代入缺口金额） */
-function openLoan(preset){ LoanUI.key = null; LoanUI.mode = 'shorten'; openLoanCenter(null, preset); }
+function openLoan(preset, playerId){ LoanUI.key = null; LoanUI.mode = 'shorten'; openLoanCenter(null, preset, playerId); }
 
 function openTrade(){
   const g = Game.g, p = E.current(g);
+  const blk = E.actionBlockReason(g, p, 'trade');
+  if(blk) return U.toast(blk, 'err');
   const others = g.players.filter(x=>x.id!==p.id && !x.out && !x.finished);
   U.openModal(`
     <div class="modal__head"><h3>玩家间交易</h3></div>
@@ -1506,6 +1597,10 @@ function cashTransferDialog(){
 /* 202：融券做空 / 期权操作面板 */
 function openShortPanel(){
   const g = Game.g, p = E.current(g);
+  const blk = E.actionBlockReason(g, p, 'short');
+  if(blk) return U.toast(blk, 'err');
+  E.expireOptions(g);
+  const activeOpts = (p.options || []).filter(o=>E.optionActive(g, o));
   const prices = Object.fromEntries(SHORTABLE.map(symbol=>[symbol,E.stockPrice(g,symbol)]));
   U.openModal(`
     <div class="modal__head"><h3>融券做空 / 期权操作</h3></div>
@@ -1523,8 +1618,8 @@ function openShortPanel(){
       ${p.shorts.length?`<div class="sec__title" style="margin-top:14px">当前空头</div>
         <div class="rowlist">${p.shorts.map(s=>`<div class="rowlist__row"><span>${s.symbol} ${s.shares} 股 @ ${money(s.price)}</span>
         <button class="btn btn--s btn--outline" data-cover="${s.symbol}">平仓</button></div>`).join('')}</div>`:''}
-      ${p.options.length?`<div class="sec__title" style="margin-top:14px">持有期权（3 回合限制）</div>
-        <div class="rowlist">${p.options.map(o=>`<div class="rowlist__row"><span>${esc(o.label)}</span>
+      ${activeOpts.length?`<div class="sec__title" style="margin-top:14px">持有期权（3 回合限制）</div>
+        <div class="rowlist">${activeOpts.map(o=>`<div class="rowlist__row"><span>${esc(o.label)}（剩余 ${Math.max(0, o.expiresAt - g.turnNo)} 回合）</span>
         <button class="btn btn--s btn--outline" data-ex="${o.id}">行权</button></div>`).join('')}</div>`:''}
     </div>
     <div class="modal__foot"><button class="btn btn--primary" data-close>关闭</button></div>`,
@@ -1534,20 +1629,109 @@ function openShortPanel(){
       $('[data-plus]',m).onclick=()=>inp.value=(+inp.value)+100;
       $('[data-close]',m).onclick=U.closeModal;
       $$('[data-short]',m).forEach(b=>b.onclick=()=>{
+        if(!b.isConnected || Game.g !== g) return;
         const r = A.openShort(g, b.dataset.short, Math.round(+inp.value||0));
         if(!r.ok) return U.toast(r.msg,'err');
         U.closeModal(); renderAll(); U.toast('已建立空头','ok');
       });
       $$('[data-cover]',m).forEach(b=>b.onclick=()=>{
+        if(!b.isConnected || Game.g !== g) return;
         const r = A.coverShort(g, b.dataset.cover);
         if(!r.ok) return U.toast(r.msg,'err');
         U.closeModal(); renderAll();
       });
       $$('[data-ex]',m).forEach(b=>b.onclick=()=>{
+        if(!b.isConnected || Game.g !== g) return;
         const r = A.exerciseOption(g, b.dataset.ex);
         if(!r.ok) return U.toast(r.msg,'err');
         U.closeModal(); renderAll(); U.toast('行权完成','ok');
       });
+    }});
+}
+
+/* ------------------------------ 202 多人自由圈：买断对手资产 ------------------------------ */
+function openBuyoutPanel(){
+  const g = Game.g, p = E.current(g);
+  if(E.isSolo(g) || g.rule !== '202') return U.toast('买断对手资产仅在 202 多人模式生效。', 'info');
+  const blk = E.actionBlockReason(g, p, 'buyout');
+  if(blk) return U.toast(blk, 'err');
+  if(!p.inFT) return U.toast('进入财务自由圈后才可发起买断对手资产。', 'info');
+  const targets = g.players.filter(o=>o.id !== p.id);
+  U.openModal(`
+    <div class="modal__head"><h3>🏢 202 买断对手资产</h3></div>
+    <div class="modal__body">
+      <p class="hint">按目标玩家<b>内圈企业成本 + 自由圈企业成本 + 本人房产首付</b>合计的 <b>1.5 倍</b>报价。成交后上述经营资产与房产份额（含对应项目融资）全部转移至你名下，对手获得现金并<b>立即出局</b>。</p>
+      <p class="hint">股票、存款 / 理财、基金、土地、收藏品与个人债务不在买断范围内；无可计价资产、零价、资金不足、已出局或已到终龄的目标不可买断。</p>
+      <div class="sec__total"><span>你的可用现金</span><b class="money">${money(p.cash)}</b></div>
+      <div class="rowlist" style="margin-top:12px" data-buyout-list>
+        ${targets.map(o=>{
+          const q = A.buyoutQuote(g, o.id);
+          if(!q.ok){
+            return `<div class="rowlist__row" data-buyout-target="${o.id}">
+              <span>${o.icon} <b>${esc(o.name)}</b><br><span class="muted">${esc(q.msg)}</span></span>
+              <button class="btn btn--s btn--outline" disabled>不可买断</button>
+            </div>`;
+          }
+          return `<div class="rowlist__row" data-buyout-target="${o.id}">
+            <span>${o.icon} <b>${esc(o.name)}</b> · 共 ${q.itemCount} 项可买断资产<br>
+              <span class="muted">内圈企业 ${money(q.bizCost)} + 自由圈企业 ${money(q.ftBizCost)} + 房产首付 ${money(q.reDp)} = 基数 ${money(q.baseTotal)} × 1.5 → <b>报价 ${money(q.price)}</b>${q.reDebt ? `（另随房产承接项目融资 ${money(q.reDebt)}）` : ''}</span>
+            </span>
+            <button class="btn btn--s btn--danger" data-buyout-pick="${o.id}" ${q.canAfford ? '' : 'disabled'}>${q.canAfford ? `买断 ${money(q.price)}` : `差 ${money(q.shortfall)}`}</button>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+    <div class="modal__foot"><button class="btn btn--primary" data-close>关闭</button></div>`,
+    { onMount(m){
+      $('[data-close]', m).onclick = U.closeModal;
+      $$('[data-buyout-pick]', m).forEach(b=>b.onclick=()=>{
+        const tid = +b.dataset.buyoutPick;
+        const q = A.buyoutQuote(g, tid);
+        if(!q.ok) return U.toast(q.msg, 'err');
+        confirmBuyoutModal(g, q);
+      });
+    }});
+}
+function confirmBuyoutModal(g, q){
+  const p = E.current(g);
+  U.openModal(`
+    <div class="modal__head"><h3>确认买断：${esc(q.targetName)}</h3></div>
+    <div class="modal__body">
+      <p class="hint">请核对以下报价明细与出局后果，取消不会修改任何账本：</p>
+      <div class="rowlist">
+        <div class="rowlist__row"><span>内圈企业成本合计（${q.businesses.length} 家）</span><b>${money(q.bizCost)}</b></div>
+        <div class="rowlist__row"><span>自由圈企业成本合计（${q.ftBusinesses.length} 家）</span><b>${money(q.ftBizCost)}</b></div>
+        <div class="rowlist__row"><span>本人房产首付合计（${q.realEstates.length} 处）</span><b>${money(q.reDp)}</b></div>
+        <div class="rowlist__row"><span>随房产转移的项目融资余额</span><b>${money(q.reDebt)}</b></div>
+        <div class="rowlist__row"><span>计价基数 × 1.5 买断总价</span><b class="money neg">${money(q.price)}</b></div>
+        <div class="rowlist__row"><span>你的现金变化</span><b>${money(p.cash)} → ${money(p.cash - q.price)}</b></div>
+      </div>
+      <p class="hint neg" style="margin-top:10px">⚠️ 成交后果：<b>${esc(q.targetName)}</b> 的上述企业与房产份额将全部转入你的名下，<b>${esc(q.targetName)} 将立即出局</b>（股票、理财、土地、收藏品与个人债务仍归对方）。</p>
+    </div>
+    <div class="modal__foot">
+      <button class="btn btn--text" data-cancel>取消</button>
+      <button class="btn btn--danger" data-confirm-buyout>确认买断（支付 ${money(q.price)}）</button>
+    </div>`,
+    { onDismiss: ()=> openBuyoutPanel(),
+      onMount(m){
+      $('[data-cancel]', m).onclick = ()=> openBuyoutPanel();
+      const btn = $('[data-confirm-buyout]', m);
+      btn.onclick = ()=>{
+        if(btn.disabled || !btn.isConnected || Game.g !== g) return;
+        btn.disabled = true;
+        const r = A.buyout(g, q.targetId, q);
+        if(!r.ok){ btn.disabled = false; U.toast(r.msg, 'err'); return openBuyoutPanel(); }
+        U.closeModal();
+        renderAll();
+        saveState();
+        U.toast(`已以 ${money(r.price)} 买断 ${esc(q.targetName)} 的资产`, 'ok');
+        if(g.over){ winnerModal(); return; }
+        const target = g.players[q.targetId];
+        if(target && target.out && !target.reportShown && window.UiSummary){
+          target.reportShown = true;
+          window.UiSummary.openSummary(target.id);
+        }
+      };
     }});
 }
 
@@ -1568,15 +1752,21 @@ function winnerModalMulti(g){
         <p class="muted">${p ? esc(p.msg||'') : '全部玩家均已破产出局'}</p>
         <p class="hint">${esc(g.winReason)}</p>
       </div>
-      <div class="sec__title" style="margin-top:16px">最终战绩</div>
-      <div class="rowlist">
-        <div class="rowlist__row rowlist__row--head"><span>玩家</span><span>现金 / 年结余 / 净资产</span></div>
+      <div class="sec__title" style="margin-top:16px">最终战绩（区分实结、月净额与未来年度预期）</div>
+      <div class="rowlist" data-final-scoreboard>
+        <div class="rowlist__row rowlist__row--head"><span>玩家 · 账本</span><span>现金 / 账面净资产</span></div>
         ${g.players.slice().sort((a,b)=>E.netWorth(b)-E.netWorth(a)).map(x=>{
-          const f = E.finance(x);
-          return `<div class="rowlist__row"><span>${x.icon} ${esc(x.name)}${p && x.id===p.id?' 🏆':''}${x.out?'（出局）':''}</span>
-          <span>${money(x.cash)} / ${money(f.cashflow)} / ${money(E.netWorth(x))}</span></div>`;
+          const r = E.playerResultSummary(g, x);
+          return `<div class="rowlist__row" data-score-player="${x.id}">
+            <span>${x.icon} <b>${esc(x.name)}</b>${p && x.id===p.id?' 🏆':''}${x.out?'（出局）':''} · ${r.inFT?'自由圈':'内圈'}
+              <br><span class="muted" data-score-settled>最近年度实结：${esc(r.lastSettledLabel)}</span>
+              <br><span class="muted" data-score-flows>当前月净额 ${money(r.monthly)}/月 · 未来年度预计 ${money(r.expectedAnnual)}/年</span>
+            </span>
+            <span><b>${money(r.cash)}</b><br><span class="muted">净资产 ${money(r.netWorth)}</span></span>
+          </div>`;
         }).join('')}
       </div>
+      <p class="hint" style="margin-top:8px">说明：「最近年度实结」读取最后一次发薪日 / 分红日实结凭据；「未来年度预计」按 12 个月实际贷款摊还计划计算，不以当前月净额简单乘 12。</p>
     </div>
     <div class="modal__foot">
       <button class="btn btn--text" data-close>查看棋盘</button>
@@ -1609,7 +1799,7 @@ const SOLO_TONE = { S:'var(--green)', A:'var(--green)', B:'var(--accent)',
 function soloResultModal(g){
   const S = g.soloResult, p = g.players[0];
   const tone = SOLO_TONE[S.grade] || 'var(--accent)';
-  const f = E.finance(p), cls = E.socialClassOf(g, p);
+  const cls = E.socialClassOf(g, p), res = E.playerResultSummary(g, p);
   const reached = S.endAgeNow >= S.endAge;
   return U.openModal(`
     <div class="modal__head"><h3>${S.win ? '🏆 人生结算' : '🏁 人生结算'}</h3></div>
@@ -1636,7 +1826,9 @@ function soloResultModal(g){
         <div class="rowlist__row"><span>社会等级</span><b>L${S.lv} · ${esc(S.levelName)}</b></div>
         <div class="rowlist__row"><span>被动收入覆盖度</span><b>${Math.round(S.cover * 100)}%（年被动 ${money(E.annual(S.passive))} / 年门槛 ${money(E.annual(S.target))}）</b></div>
         <div class="rowlist__row"><span>净资产</span><b>${money(S.netWorth)}</b></div>
-        <div class="rowlist__row"><span>年结余</span><b class="${E.settlementPlan(p).amount < 0 ? 'neg' : ''}">${money(E.settlementPlan(p).amount)}</b></div>
+        <div class="rowlist__row"><span>最近年度实结</span><b data-solo-settled class="${res.lastSettled && res.lastSettled.amount < 0 ? 'neg' : ''}">${esc(res.lastSettledLabel)}</b></div>
+        <div class="rowlist__row"><span>当前月净现金流</span><b data-solo-monthly class="${res.monthly < 0 ? 'neg' : ''}">${money(res.monthly)}/月</b></div>
+        <div class="rowlist__row"><span>未来年度预计净额</span><b data-solo-expected class="${res.expectedAnnual < 0 ? 'neg' : ''}">${money(res.expectedAnnual)}/年</b></div>
         <div class="rowlist__row"><span>退休状态</span><b>${p.retired ? '已退休 · 领取养老金' : '尚未退休'}</b></div>
         <div class="rowlist__row"><span>健康危机 / 失业</span><b>${num(p.stats.crises)} 次 / ${num(p.stats.downsized)} 次</b></div>
       </div>
@@ -1684,11 +1876,11 @@ function retireNotice(g){
       <p class="hint">工资停发，从这一刻起你靠<b>养老金</b>与<b>被动收入</b>生活 ——
         这是「只靠劳动收入」的人生必然遇到的那道台阶。</p>
       <p class="hint">刚经过的结算日已结清一年收支。下一个结算日起按养老金口径计算，不额外补结。</p>
-      <div class="sec__total"><span>此后每月主动收入</span><span>${money(p.salary)}（养老金 · 替代率 ${ratio}%）</span></div>
+      <div class="sec__total"><span>此后每月主动收入</span><span>${p.inFT ? '¥0（已进入自由圈，养老金不另行入账）' : `${money(p.salary)}（养老金 · 替代率 ${ratio}%）`}</span></div>
       <div class="sec__total"><span>已记录缴费年数</span><b>${family.contributionYears} 年${family.estimatedContributionYears?'（含旧档兼容估计）':''}</b></div>
       <div class="sec__total"><span>退休基础医疗支出</span><b>${money(family.medicalBase)}/月，随年龄增加</b></div>
-      <div class="sec__total"><span>每月缺口 / 结余</span>
-        <span class="money ${E.finance(p).cashflow < 0 ? 'neg' : 'pos'}">${money(E.finance(p).cashflow)}</span></div>
+      <div class="sec__total"><span>当前每月缺口 / 结余</span>
+        <span class="money ${E.settleCashflow(p) < 0 ? 'neg' : 'pos'}">${money(E.settleCashflow(p))}</span></div>
       <p class="hint" style="margin-top:8px"><b>退休后不再有求职这条路。</b>
         此后是资产在养活你，而不是你在养活资产。</p>
     </div>
@@ -1822,7 +2014,7 @@ function bind(){
   document.addEventListener('visibilitychange', ()=>{ if(document.hidden) saveState(); });
 }
 window.UiGame = { Game, startGame, resetGame, tryRestore, saveState, renderAll, roll, endTurn, onMenu, bind, finishRoll, renderCenter,
-  showPlayerDetail, openHelp, openLoan, openLoanCenter, updateActions, openShortPanel, winnerModal, bizOfSpace, p_inFT,
-  syncBoardView, resetBoardView, curCircle, bothCircles, pauseNotice, crisisNotice,
+  showPlayerDetail, openHelp, openLoan, openLoanCenter, openBuyoutPanel, openFinanceOverview, updateActions, openShortPanel, winnerModal, bizOfSpace, p_inFT,
+  syncBoardView, resetBoardView, curCircle, bothCircles, pauseNotice, crisisNotice, logPrivacyState, isOpponentMasked,
   reportIfNeeded, surrenderFlow, retireNotice, applyRepair, backupText, importBackup, saveStatus };
 })();

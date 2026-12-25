@@ -23,11 +23,29 @@ const cashOk = p => finite(p.cash) && p.cash >= -0.001;
 let seed = 20260919;
 const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
 
-/* 处理一张卡片，走它真实的 action。返回 true 表示已消费掉该 pending。 */
+/* 处理一张卡片，严格执行与界面相同的必选事项、限次与缺口规则。 */
 function handleCard(g, p, P, seen) {
+  if (E.hasPendingDebts(g) && !(P && P.debtId)) {
+    E.activatePendingDebt(g);
+    P = g.pending;
+  }
   switch (P.type) {
     case 'deficit': {
       seen.deficit++;
+      const target = g.players[P.p];
+      if (P.debtId) {
+        if (target.cash < P.amount) {
+          const fill = E.loanFillPlan(g, target, P.amount - target.cash);
+          if (fill.suggested > 0) A.takeLoan(g, fill.suggested, target.id);
+          for (const item of E.sellableAssets(target, g).sort((a, b) => a.value - b.value)) {
+            if (target.cash >= P.amount) break;
+            if (item.value > 0) E.liquidate(g, target, item.key, item.i, item.assetId);
+          }
+        }
+        const r = A.payCashDebt(g, P.debtId);
+        if (!r.ok) E.declareBankruptcy(g, target);
+        return true;
+      }
       const r = A.payDeficit(g, P.amount);
       if (!r.ok) { E.declareBankruptcy(g, p); E.clearPending(g); return true; }
       /* 缺口补上后要回到落格事件继续结算 —— 与界面 showDeficit 的行为一致 */
@@ -48,9 +66,23 @@ function handleCard(g, p, P, seen) {
         if (r && r.ok) deal = r.card; else seen.buyFail++;
       }
       if (deal && p.cash > 8000 && p.energy > 45 && rnd() < 0.5) {
-        const r2 = A.buyDeal(g, deal, deal.min || 1);
+        const r2 = A.buyDeal(g, deal, { qty: deal.min || 1 });
         if (r2.ok) seen.buy++; else seen.buyFail++;
+      } else if (P.flow && !P.flow.decision) {
+        A.decideOpportunity(g, 'skipped');
       }
+      if (P.market && !P.impact) {
+        P.impact = A.marketImpact(g, P.market);
+        if (E.hasPendingDebts(g)) { E.activatePendingDebt(g); return true; }
+      }
+      if (P.market && P.market.kind === 'disaster') {
+        const opts = A.marketOptions(g, P.market, P.impact);
+        for (const opt of opts) {
+          if (A.canCompleteMarket(g, P).ok) break;
+          A.marketSell(g, opt);
+        }
+      }
+      if (P.market && !A.canCompleteMarket(g, P).ok) return true;
       if (g.pending) E.clearPending(g);
       return true;
     }
@@ -66,7 +98,7 @@ function handleCard(g, p, P, seen) {
     }
     case 'doodad': {
       seen.doodad++;
-      const r = A.payDoodad(g, P.card);
+      const r = A.payDoodad(g, P.card, P.cost);
       if (!r.ok) E.declareBankruptcy(g, p);   /* 付不出且无资产可变现 → 破产，不留负现金 */
       E.clearPending(g);
       return true;
@@ -74,7 +106,19 @@ function handleCard(g, p, P, seen) {
     case 'baby': A.addBaby(g); E.clearPending(g); return true;
     case 'market': {
       seen.market++;
-      E.clearPending(g); return true;               /* 行情卡：不做复杂交易决策 */
+      if (!P.impact) {
+        P.impact = A.marketImpact(g, P.card);
+        if (E.hasPendingDebts(g)) { E.activatePendingDebt(g); return true; }
+      }
+      if (P.card && P.card.kind === 'disaster') {
+        const opts = A.marketOptions(g, P.card, P.impact);
+        for (const opt of opts) {
+          if (A.canCompleteMarket(g, P).ok) break;
+          A.marketSell(g, opt);
+        }
+      }
+      if (!A.canCompleteMarket(g, P).ok) return true;
+      E.clearPending(g); return true;
     }
     default: E.clearPending(g); return true;
   }
@@ -167,27 +211,35 @@ sec('极端压力：巨额负债 + 失业 + 过度扩张并发');
     + ` · 维护 ${E.energyUpkeep(p)}/回合 vs 恢复 ${E.energyRecover(g, p)}/回合`);
 }
 
-/* ---------------- 年龄全程扫描（固定年龄推进，不依赖回合数） ---------------- */
-sec('年龄推进：收入与精力上限的完整曲线');
+/* ---------------- 12 职业 50 年实际发薪推进（600 次年度结算） ---------------- */
+sec('年龄推进：12 职业 50 年实际发薪结算与摊还验证（600 次）');
 {
-  const g = E.newGame({ rule: '101', mode: 'age', count: 1, names: ['甲'] });
-  const p = g.players[0];
-  const rows = [];
-  for (let age = 20; age <= 70; age += 5) {
-    p.age = age;
-    E.refreshLife(g, p);
-    const f = E.finance(p);
-    rows.push(`${age}岁 ${p.salaryPhase}/${p.lifeStage} 工资${money(p.salary)} 支出${money(f.totalExpenses)} 现金流${money(f.cashflow)} 上限${E.energyMax(g, p)}`);
+  let settlements = 0, negCount = 0;
+  let mechanic56 = null, secretary56 = null;
+  for (const career of CAREERS) {
+    let g = null;
+    for (let s = 1; s < 5000; s++) {
+      const cand = E.newGame({ rule: '101', mode: 'age', count: 1, names: [career.name], seed: s });
+      if (cand.players[0].job.id === career.id) { g = cand; break; }
+    }
+    const p = g.players[0];
+    for (let yr = 1; yr <= 50; yr++) {
+      if (p.age === 56) {
+        if (career.name === '汽修技师') mechanic56 = E.finance(p).cashflow;
+        if (career.name === '公司文员') secretary56 = E.finance(p).cashflow;
+      }
+      if (E.finance(p).cashflow < 0) negCount++;
+      p.pos = 1;
+      const res = E.movePlayer(g, p, 1);
+      settlements++;
+      if (res.deficit > 0 || !cashOk(p)) negCount++;
+    }
+    if (E.finance(p).cashflow < 0) negCount++;
   }
-  OUT.push('   · ' + rows.join('\n   · '));
-  /* 断言：一生现金流不应在【没有额外负债】的前提下系统性为负 —— 那意味着游戏注定破产 */
-  const negAges = [];
-  for (let age = 20; age <= 70; age++) {
-    p.age = age;
-    E.refreshLife(g, p);
-    if (E.finance(p).cashflow < 0) negAges.push(age);
-  }
-  ok(negAges.length === 0, `无额外负债时月现金流不应为负（转负年龄：${negAges.join(',') || '无'}）`);
+  ok(settlements === 600, `12 职业 × 50 年实际发薪共完成 ${settlements} 次年度结算`);
+  ok(negCount === 0, `12 职业实际发薪摊还轨迹中从未转负（异常 ${negCount} 次）`);
+  ok(mechanic56 === 660, `56 岁汽修技师月净现金流 = ¥660/月（实测 ${money(mechanic56)}）`);
+  ok(secretary56 === 891, `56 岁公司文员月净现金流 = ¥891/月（实测 ${money(secretary56)}）`);
 }
 
 OUT.push('', '══════════════════════════════════');

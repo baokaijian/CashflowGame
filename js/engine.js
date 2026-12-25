@@ -845,18 +845,44 @@ function bumpMarket(g, kind, mult){
    避免「新增了一类资产但某个函数忘了算」这种漏项。 */
 const ASSET_KINDS = ['savings','funds','stocks','collectibles','lands','realEstate','business','ftBusiness'];
 
+/* 证券代码标准化：统一旧代码 588888 与标准代码 588000，不合并不同成本持仓。 */
+function canonicalSymbol(symbol){
+  if(typeof symbol !== 'string') return symbol;
+  return (window.SYMBOL_ALIAS && window.SYMBOL_ALIAS[symbol]) || symbol;
+}
+function symbolInfo(symbol){
+  const sym = canonicalSymbol(symbol);
+  return (window.SYMBOLS && window.SYMBOLS[sym]) || null;
+}
+
 /* 价格、房产与交易记录随存档保存。默认沿用无交易手续费的游戏规则。 */
 function assetMarket(g){
   if(!g.assetMarket) g.assetMarket = {version:1, quotes:{}, properties:{}, listings:[], trades:[], next:0, feeRate:0};
   return g.assetMarket;
 }
-function assetName(item){ return (item.nm || item.symbol || '').replace(/（(?:与机构共有|共有)）$/, ''); }
-function assetKey(kind, item){ return kind + ':' + (item.symbol || assetName(item)); }
-function quoteOf(g, kind, item){ return g && g.assetMarket && g.assetMarket.quotes[assetKey(kind,item)]; }
+function assetName(item){ return (item.nm || canonicalSymbol(item.symbol) || '').replace(/（(?:与机构共有|共有)）$/, ''); }
+function assetKey(kind, item){
+  if(kind === 'stocks') return kind + ':' + canonicalSymbol(item.symbol || assetName(item));
+  return kind + ':' + (item.symbol || assetName(item));
+}
+function quoteOf(g, kind, item){
+  if(!g || !g.assetMarket) return undefined;
+  const q = g.assetMarket.quotes[assetKey(kind, item)];
+  if(q || kind !== 'stocks') return q;
+  // 兼容旧档直接存下的别名报价键（如 stocks:588888）
+  const raw = item && item.symbol;
+  if(raw && g.assetMarket.quotes['stocks:' + raw]) return g.assetMarket.quotes['stocks:' + raw];
+  for(const [alias, target] of Object.entries(window.SYMBOL_ALIAS || {})){
+    if(target === canonicalSymbol(raw) && g.assetMarket.quotes['stocks:' + alias])
+      return g.assetMarket.quotes['stocks:' + alias];
+  }
+  return undefined;
+}
 function stockPrice(g,symbol){
-  const q=quoteOf(g,'stocks',{symbol});
+  const sym = canonicalSymbol(symbol);
+  const q=quoteOf(g,'stocks',{symbol:sym});
   if(q) return q.price;
-  const holding=g && g.players.flatMap(p=>p.assets.stocks).find(s=>s.symbol===symbol);
+  const holding=g && g.players.flatMap(p=>p.assets.stocks).find(s=>canonicalSymbol(s.symbol)===sym);
   return holding ? holding.cost : undefined;
 }
 function recordQuote(g, kind, item, price, source){
@@ -1029,9 +1055,31 @@ function migratePortfolioFinancing(g){
 function migrateAssets(g){
   const isLegacy=!g.assetMarket;
   migratePortfolioFinancing(g);
-  assetMarket(g);
+  const m = assetMarket(g);
+  // 统一历史证券代码别名报价（如 stocks:588888 → stocks:588000），保留较新的修订版本
+  Object.entries(window.SYMBOL_ALIAS || {}).forEach(([alias, target])=>{
+    const oldKey = 'stocks:' + alias, newKey = 'stocks:' + target;
+    if(m.quotes[oldKey]){
+      if(!m.quotes[newKey] || numOr(m.quotes[oldKey].revision) > numOr(m.quotes[newKey].revision)){
+        m.quotes[newKey] = Object.assign({}, m.quotes[oldKey]);
+      }
+      delete m.quotes[oldKey];
+    }
+  });
   g.players.forEach(p=>{
     ASSET_KINDS.forEach(kind=>(p.assets[kind]||[]).forEach(item=>stampOperation(kind,item)));
+    // 统一持仓、期权和空头的证券代码；逐笔保留原有成本与持仓身份，绝不合并不同成本批次
+    (p.assets.stocks||[]).forEach(s=>{ s.symbol = canonicalSymbol(s.symbol); });
+    (p.options||[]).forEach(o=>{ o.symbol = canonicalSymbol(o.symbol); });
+    (p.shorts||[]).forEach(s=>{ s.symbol = canonicalSymbol(s.symbol); });
+    if(p.stockPrice){
+      Object.entries(window.SYMBOL_ALIAS || {}).forEach(([alias, target])=>{
+        if(p.stockPrice[alias] !== undefined){
+          if(p.stockPrice[target] === undefined) p.stockPrice[target] = p.stockPrice[alias];
+          delete p.stockPrice[alias];
+        }
+      });
+    }
     p.assets.realEstate.forEach(item=>{
       if(isLegacy) item.legacyAsset=true;
       registerProperty(g,p,item);
@@ -1456,6 +1504,53 @@ function creditProfile(g, p){
            bankrupts, deficitMonths, jobless, retired, banLeft, reasons };
 }
 
+/* 信用贷补足计划：按最小允许单位（1 元）计算恰好足以支付的借款额，不超过可贷额度 */
+function loanFillPlan(g, p, gap){
+  const cp = creditProfile(g, p) || { ok:false, available:0, limit:0, used:0, rate:loanType('bank').rate || 0.01, reasons:['无法评估授信。'] };
+  const available = Math.max(0, Math.floor(numOr(cp.available)));
+  const rate = numOrDef(cp.rate, loanType('bank').rate || 0.01);
+  const need = gap == null ? 0 : Math.max(0, Math.ceil(numOr(gap)));
+  const isFill = gap != null && need > 0;
+  const suggested = isFill ? Math.min(need, available) : Math.min(1000, available);
+  const remainingShortfall = isFill ? Math.max(0, need - suggested) : 0;
+  return {
+    isFill, need, available, suggested,
+    extraBorrowed: isFill ? Math.max(0, suggested - need) : 0,
+    monthlyInterest: Math.round(suggested * rate),
+    coversGap: !isFill || suggested >= need,
+    remainingShortfall,
+    credit: cp
+  };
+}
+
+/* 战绩统一口径：明确区分最近年度实结（带期间凭据）、当前月净现金流、未来年度预计净额 */
+function playerResultSummary(g, p){
+  const monthly = settleCashflow(p);
+  const plan = settlementPlan(p);
+  const st = p && p.lastCashflowStatement;
+  const hasReceipt = !!(st && st.version === 1 && Number.isFinite(st.amount) && Number.isFinite(st.since));
+  const lastSettled = hasReceipt ? {
+    amount: st.amount,
+    since: st.since,
+    through: st.since + 1,
+    period: `${st.since}→${st.since + 1} 岁`
+  } : null;
+  const settledYears = numOr(p && p.settledYears);
+  const lastSettledLabel = lastSettled
+    ? `${lastSettled.period}实结 ${money(lastSettled.amount)}`
+    : (settledYears > 0 ? '缺少历史实结凭据' : '尚未结算');
+  return {
+    inFT: !!(p && p.inFT),
+    cash: numOr(p && p.cash),
+    netWorth: netWorth(p),
+    monthly,
+    expectedAnnual: plan.amount,
+    lastSettled,
+    lastSettledLabel,
+    settledYears
+  };
+}
+
 /* ------------------------------ 玩家 ------------------------------ */
 const ASSET_KEYS = ['stocks','realEstate','business','ftBusiness','savings','funds','lands','collectibles'];
 function newPlayer(i, name, job, color, icon){
@@ -1640,7 +1735,11 @@ function lifeComplete(g, p){ return isAgeMode(g) && ageOf(g, p) >= g.endAge; }
 
 /* 旧档保留已经发生的现金和年龄，从恢复点开始按发薪日推进，绝不重发历史收入。 */
 function migrateTime(g){
-  if(g.timeVersion === 2) return migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
+  if(g.timeVersion === 2){
+    migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
+    expireOptions(g);
+    return migrateNegativeCash(g);
+  }
   const legacyAge = g.startAge + Math.max(0, numOr(g.round) - 1);
   g.players.forEach(p=>{
     p.age = isAgeMode(g) ? Math.min(g.endAge, legacyAge) : legacyAge;
@@ -1656,7 +1755,9 @@ function migrateTime(g){
   g.lastRetire = null;
   g.timeVersion = 2;
   log(g, '已更新结算规则：从现在起，每经过一个发薪日或分红日只结算一年并长一岁。历史现金保留，旧记录不重新入账。', 'info');
-  return migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
+  migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
+  expireOptions(g);
+  return migrateNegativeCash(g);
 }
 /* 只延长尚未结束的原 65 岁对局；历史结果、现金、已锁定缺口不重算。 */
 function migrateAgeLimit(g){
@@ -1823,7 +1924,7 @@ function markTurnPause(g){
 }
 
 function nextPlayer(g){
-  if(g.over) return null;
+  if(g.over || hasPendingDebts(g)) return null;
   if(isAgeMode(g) && alivePlayers(g).every(p=>p.finished)){
     isSolo(g) ? endSolo(g) : endByAge(g);
     return null;
@@ -1834,10 +1935,10 @@ function nextPlayer(g){
     if(g.cur === 0){
       trackRound(g);
       g.round++;
-      expireOptions(g);
     }
     guard++;
   } while((g.players[g.cur].out || g.players[g.cur].finished) && guard < g.players.length * 2);
+  expireOptions(g);
   markTurnPause(g);
   refreshLife(g, current(g));
   syncPhase(g);
@@ -1943,14 +2044,19 @@ function endSolo(g){
   log(g, `🏁 ${g.endAge} 岁终龄结算 · 人生评级 ${r.grade}（${r.label}）—— ${r.reason}`, r.win ? 'good' : 'bad', g.players[0].name);
 }
 
-/* 期权 3 回合限制 */
+/* 期权 3 回合限制：达到到期边界（expiresAt <= turnNo）即失效，不依赖轮回首位 */
+function optionActive(g, o){
+  return !!(o && Number.isFinite(o.expiresAt) && o.expiresAt > numOr(g && g.turnNo));
+}
 function expireOptions(g){
+  if(!g) return;
   g.players.forEach(p=>{
-    if(p.out || p.finished) return;
+    if(!p || !Array.isArray(p.options) || !p.options.length) return;
     const alive = [];
     p.options.forEach(o=>{
-      if(o.expiresAt <= g.turnNo){
-        log(g, `${p.name} 的 ${o.label} 已到期作废，权利金 ${money(o.premium*o.shares)} 损失`, 'bad', p.name);
+      if(!optionActive(g, o)){
+        if(!p.out && !p.finished)
+          log(g, `${p.name} 的 ${o.label} 已到期作废，权利金 ${money(o.premium*o.shares)} 损失`, 'bad', p.name);
       } else alive.push(o);
     });
     p.options = alive;
@@ -2170,14 +2276,128 @@ function resolveSpace(g, p, landed){
   }
   return g.pending;
 }
+/* ------------------------------ 待处理资金缺口与动作权限 ------------------------------ */
+function pendingDebts(g){
+  if(!g) return [];
+  if(!Array.isArray(g.pendingDebts)) g.pendingDebts = [];
+  return g.pendingDebts;
+}
+function hasPendingDebts(g){
+  return !!(g && Array.isArray(g.pendingDebts) && g.pendingDebts.some(d=>d && d.amount > 0 && g.players[d.pid] && !g.players[d.pid].out));
+}
+function pendingDebtFor(g, pid){
+  if(!g || !Array.isArray(g.pendingDebts)) return null;
+  return g.pendingDebts.find(d=>d && d.pid === pid && d.amount > 0 && g.players[d.pid] && !g.players[d.pid].out) || null;
+}
+function queueCashDebt(g, debt){
+  if(!g || !debt || !(debt.amount > 0)) return null;
+  const list = pendingDebts(g);
+  const entry = {
+    id: debt.id || ('debt-' + (++assetMarket(g).next)),
+    pid: debt.pid,
+    amount: Math.round(debt.amount),
+    totalLoss: Math.round(numOrDef(debt.totalLoss, debt.amount)),
+    cashUsed: Math.round(numOr(debt.cashUsed)),
+    reason: debt.reason || '到期债务缺口',
+    title: debt.title || '资金缺口补款',
+    symbol: debt.symbol || '',
+    price: debt.price == null ? null : debt.price,
+    source: debt.source || 'short-cover',
+    round: g.round,
+    turnNo: g.turnNo
+  };
+  list.push(entry);
+  return entry;
+}
+function activatePendingDebt(g){
+  if(!g) return null;
+  const list = pendingDebts(g).filter(d=>d && d.amount > 0 && g.players[d.pid] && !g.players[d.pid].out);
+  g.pendingDebts = list;
+  if(g.over || !list.length) return null;
+  if(g.pending && g.pending.type === 'deficit' && g.pending.debtId && list.some(d=>d.id === g.pending.debtId))
+    return g.pending;
+  const d = list[0];
+  const prev = (g.pending && g.pending.debtId) ? (g.pending.returnPending || null) : (g.pending || null);
+  g.pending = {
+    type: 'deficit',
+    p: d.pid,
+    amount: d.amount,
+    debtId: d.id,
+    totalLoss: d.totalLoss,
+    cashUsed: d.cashUsed,
+    reason: d.reason,
+    source: d.source,
+    title: d.title || '资金缺口补款',
+    ico: '📉',
+    returnPending: prev
+  };
+  return g.pending;
+}
+function resolveCashDebt(g, debtId){
+  if(!g) return null;
+  g.pendingDebts = pendingDebts(g).filter(d=>d && d.id !== debtId && d.amount > 0 && g.players[d.pid] && !g.players[d.pid].out);
+  const prevReturn = (g.pending && g.pending.debtId === debtId) ? (g.pending.returnPending || null) : null;
+  if(g.pending && g.pending.debtId === debtId) g.pending = prevReturn;
+  if(g.over){ g.pending = null; return null; }
+  if(hasPendingDebts(g)) return activatePendingDebt(g);
+  return g.pending;
+}
+/* 兼容已保存负现金的未结束对局：转为待处理缺口，不重复强平、不免债、不放行。 */
+function migrateNegativeCash(g){
+  if(!g || g.over) return g;
+  g.players.forEach(p=>{
+    if(!p || p.out || p.cash >= 0) return;
+    const owe = Math.round(-p.cash);
+    p.cash = 0;
+    queueCashDebt(g, {
+      pid: p.id, amount: owe, totalLoss: owe, cashUsed: 0,
+      reason: '历史对局遗留负现金缺口', title: '待处理资金缺口', source: 'legacy-negative-cash'
+    });
+    log(g, `${p.name} 的未结束存档存在负现金 ${money(-owe)}，已转为待处理资金缺口（未重复强平，须先筹资、变卖或破产清算后再继续）`, 'bad', p.name);
+  });
+  if(hasPendingDebts(g)) activatePendingDebt(g);
+  return g;
+}
+function actionBlockReason(g, p, action){
+  if(!g || g.over) return '本局已结束，当前为只读状态，不能再执行交易或修改账本。';
+  if(!p || p.out) return '该玩家已出局，不能执行此操作。';
+  const isDebtFix = ['loan','liquidate','payDeficit','bankrupt'].includes(action);
+  const hasOwnDebt = !!(pendingDebtFor(g, p.id) || (g.pending && g.pending.p === p.id && ['deficit','doodad','ftEvent'].includes(g.pending.type)));
+  if(hasPendingDebts(g)){
+    if(!isDebtFix) return '存在未处理的资金缺口，请先完成补款、变卖或破产清算后再继续。';
+    if(!pendingDebtFor(g, p.id)) return '请先处理待补款玩家的资金缺口。';
+  }
+  if(p.finished){
+    if(!isDebtFix || !hasOwnDebt) return '该玩家已完成终龄人生结算，不能再执行此操作。';
+  }
+  if(lifeComplete(g, p)){
+    if(!isDebtFix || !hasOwnDebt) return '已到达终龄，请结束回合完成人生结算（不能再借还、交易或出圈）。';
+  }
+  if(p.pausedThisTurn){
+    if(action === 'surrender') return '';
+    if(!isDebtFix || !hasOwnDebt) return '本回合处于暂停 / 休养状态，不能进行借还、交易或行动。';
+  }
+  return '';
+}
+
 function setPending(g, obj){ obj.p = g.cur; g.pending = obj; return g.pending; }
 function clearPending(g){
-  /* 保险：pending 清掉意味着「这张卡的事已经处理完」，此时现金必须是非负的。
-     正常情况下各支付路径自己已处理干净，这里是最后一道防线 ——
-     宁可被迫变现，也不能让负现金流到下一回合（那会破坏整局赖以成立的不变式）。 */
-  const p = (g.pending && g.pending.p != null) ? g.players[g.pending.p] : null;
+  if(!g) return;
+  if(g.over){ g.pending = null; return; }
+  /* 任何未结束对局绝不允许携带负现金或未处理强平缺口进入下一环节。 */
+  g.players.forEach(pl=>{
+    if(pl && !pl.out && pl.cash < 0){
+      const owe = Math.round(-pl.cash);
+      pl.cash = 0;
+      queueCashDebt(g, { pid:pl.id, amount:owe, totalLoss:owe, cashUsed:0,
+        reason:'现金不足缺口', title:'资金缺口补款', source:'negative-cash' });
+    }
+  });
+  if(hasPendingDebts(g)){
+    activatePendingDebt(g);
+    return;
+  }
   g.pending = null;
-  if(p && p.cash < 0) settleNegativeCash(g, p);
 }
 
 /* ------------------------------ 抽卡 ------------------------------ */
@@ -2193,7 +2413,7 @@ function drawMarket(g){
   if(deck.draw.length === 0){
     deck.draw = shuffle(deck.disc,g.rng);
     deck.disc = [];
-    if(g.rule==='202'){ g.marketDrawn = 0; log(g,'202 行情卡已抽满，重新洗牌 42 张','sys'); }
+    if(g.rule==='202'){ g.marketDrawn = 0; log(g,`202 行情卡已抽满，重新洗牌 ${deck.draw.length} 张`,'sys'); }
   }
   const card = deck.draw.pop();
   deck.disc.push(card);
@@ -2208,7 +2428,11 @@ function drawMarket(g){
 
 /* ------------------------------ 结束回合 ------------------------------ */
 function endTurn(g){
-  if(g.over || g.pending) return null;
+  if(g.over || g.pending || hasPendingDebts(g)) return null;
+  if(g.players.some(pl=>pl && !pl.out && pl.cash < 0)){
+    migrateNegativeCash(g);
+    return null;
+  }
   recordCashflowChanges(g,'本回合操作');
   const p = current(g);
   if(p.charityTurns > 0){
@@ -2218,6 +2442,7 @@ function endTurn(g){
   p.turnsPlayed++;
   p.diceChoice = 1;
   g.turnNo++;
+  expireOptions(g);
   g.lastCrisis = lifeComplete(g, p) ? null : tickEnergy(g, p);          /* 自然恢复 − 持有维护；归零则触发健康危机 */
   if(!lifeComplete(g, p)) checkBankruptcy(g, p);
   if(g.over) return null;
@@ -2265,6 +2490,8 @@ function sellableAssets(p, g){
 function sellValue(p,g){ return sellableAssets(p,g).reduce((s,x)=>s+Math.max(0,x.value),0); }
 /* 急售使用参考估值折价，房产仍需偿还对应项目融资；失败不动资产与现金。 */
 function liquidate(g,p,key,idx,assetId){
+  const blocked = actionBlockReason(g, p, 'liquidate');
+  if(blocked) return {ok:false,msg:blocked};
   if(!SELL_KEYS.includes(key)) return {ok:false,msg:'该资产不可变卖。'};
   const list=p.assets[key];
   if(assetId) idx=list.findIndex(item=>item.holdingId===assetId);
@@ -2281,7 +2508,9 @@ function liquidate(g,p,key,idx,assetId){
 }
 /* 主动宣告破产：银行半价收购全部可变现资产抵债，玩家退出游戏 */
 function declareBankruptcy(g, p){
+  if(g.over) return { ok:false, msg:'本局已结束。' };
   if(p.out) return { ok:false, msg:'该玩家已经出局。' };
+  const debtId = g.pending && g.pending.p === p.id ? g.pending.debtId : null;
   bankLiquidate(g, p);
   p.cash = Math.max(0, p.cash);
   p.out = true;
@@ -2291,11 +2520,15 @@ function declareBankruptcy(g, p){
   milestone(g, p, `第 ${g.round} 轮现金不足以偿付到期债务，宣告破产（银行半价清算全部可变现资产抵债）`, 'bad');
   log(g, `${p.name} 无力偿付到期债务，宣告破产退出游戏`, 'bad', p.name);
   checkLastStanding(g);
+  if(debtId) resolveCashDebt(g, debtId);
+  else if(hasPendingDebts(g)) activatePendingDebt(g);
   return { ok:true };
 }
 
 /* 补上「当月入不敷出」的缺口：只能动用现金（贷款 / 变卖由资金不足面板引导） */
 function payDeficit(g, p, amount){
+  const blocked = actionBlockReason(g, p, 'payDeficit');
+  if(blocked) return { ok:false, msg:blocked };
   const r = payCash(p, amount);
   if(!r.ok) return { ok:false, shortfall:r.shortfall };
   bump(p, 'deficitMonths'); bump(p, 'deficitTotal', r.paid);
@@ -2306,6 +2539,8 @@ function payDeficit(g, p, amount){
 /* 主动认输：不等破产，玩家自己选择退出本局。
    与破产的区别：认输保留全部资产与负债（仍按净资产计入最终排名），不做半价清算。 */
 function surrender(g, p){
+  const blocked = actionBlockReason(g, p, 'surrender');
+  if(blocked) return { ok:false, msg:blocked };
   if(p.out) return { ok:false, msg:'该玩家已经出局。' };
   p.out = true;
   p.outReason = '主动认输';
@@ -2342,15 +2577,34 @@ function settleNegativeCash(g, p){
   return p.cash >= 0;
 }
 
-/* 破产：月现金流为负，且出售所有可变现资产后仍无法扭转 → 退出游戏 */
+/* 破产：现金不足以偿付且无资产可变现，或月现金流为负且已无资产可变现 → 退出游戏 */
 function checkBankruptcy(g, p){
   if(p.out || p.finished) return false;
-  settleNegativeCash(g, p);                    /* 现金为负时先被迫变现资产 */
+  if(p.cash < 0){
+    settleNegativeCash(g, p);
+    if(p.cash < 0){
+      const liqNeg = p.cash + liquidatableValue(p, g);
+      if(liqNeg <= 0){
+        bankLiquidate(g, p);
+        p.out = true;
+        p.outReason = '破产';
+        bump(p, 'bankrupts');
+        p.creditBanUntil = numOr(g.round) + numOrDef((window.CREDIT || {}).banTurns, 10);
+        milestone(g, p, `第 ${g.round} 轮现金缺口无法清偿且已无资产可变现，被动破产出局`, 'bad');
+        log(g, `${p.name} 现金缺口无法清偿，出售全部资产后仍无力偿付，宣告破产，退出游戏`, 'bad', p.name);
+        checkLastStanding(g);
+        return true;
+      }
+      // 仍有高价值资产可处置：转为明确待处理缺口，绝不带着负现金放行
+      migrateNegativeCash(g);
+      return false;
+    }
+  }
   /* ★ 两圈各用各的账本：老鼠赛跑看「工资 + 被动 − 支出」，
      财务自由圈看「分红 − 自由圈生活支出 − 仍在还的贷款」。
      用同一个账本会漏判自由圈的破产风险（分红减去支出后可能是负的）。 */
   const f = p.inFT ? ftFinance(p) : finance(p);
-  if(f.cashflow >= 0) return false;            /* 现金流为正的角色不会破产 */
+  if(f.cashflow >= 0) return false;            /* 现金流为正且现金非负的角色不会破产 */
   const liq = p.cash + liquidatableValue(p,g);
   if(liq > 0) return false;                    /* 仍有资产可变现，玩家可自行扭转 */
   /* 出售所有资产仍无法扭转 → 破产出局 */
@@ -2382,14 +2636,17 @@ function bankLiquidate(g, p){
   p.options.forEach(o=>log(g, `${p.name} 的期权作废`, 'bad', p.name));
   p.assets.stocks=[]; p.assets.collectibles=[]; p.assets.savings=[]; p.assets.funds=[];
   p.assets.realEstate=[]; p.assets.business=[]; p.assets.lands=[]; p.options=[];
+  p.shorts=[];
   p.cash += proceeds;
-  /* 优先还贷，不足部分银行核销 */
-  const debt = p.liabs.home+p.liabs.school+p.liabs.car+p.liabs.credit+p.liabs.bank+(p.liabs.other||0);
+  /* 优先还贷及未结清到期缺口，不足部分银行核销 */
+  const pendingDebtSum = pendingDebts(g).filter(d=>d && d.pid === p.id).reduce((s,d)=>s+numOr(d.amount), 0);
+  if(Array.isArray(g.pendingDebts)) g.pendingDebts = g.pendingDebts.filter(d=>d && d.pid !== p.id);
+  const debt = p.liabs.home+p.liabs.school+p.liabs.car+p.liabs.credit+p.liabs.bank+(p.liabs.other||0)+pendingDebtSum;
   const pay = Math.min(Math.max(0,p.cash), debt);
   const rest = debt - pay + Math.max(0,-p.cash);
   p.cash = Math.max(0,p.cash-pay);
   p.liabs = { home:0, school:0, car:0, credit:0, bank:0, other:0, extraPay:0 };
-  if(rest>0) log(g, `${p.name} 贷款缺口 ${money(rest)} 由银行核销`, 'sys', p.name);
+  if(rest>0) log(g, `${p.name} 债务缺口 ${money(rest)} 由银行核销`, 'sys', p.name);
 }
 
 /* ------------------------------ 胜负 ------------------------------ */
@@ -2548,7 +2805,8 @@ window.Engine = {
   money, moneyK, shuffle, pick, restoreRandom, finance, cashflowTrend, recordCashflowChanges, escapeMargin, empireTarget, escapeTarget, escapeProgress, ftMonthly, netWorth,
   newGame, current, alivePlayers, beginTurn, nextPlayer, endTurn, diceCount, rollDice,
   movePlayer, resolveSpace, paydayNoticeOf, clearPending, setPending, drawDeal, drawMarket, drawCard,
-  log, expireOptions, checkBankruptcy, settleNegativeCash, checkLastStanding, win, ftMonthlyIncome: ftMonthly,
+  log, optionActive, expireOptions, checkBankruptcy, settleNegativeCash, checkLastStanding, win, ftMonthlyIncome: ftMonthly,
+  canonicalSymbol, symbolInfo, pendingDebts, hasPendingDebts, pendingDebtFor, queueCashDebt, activatePendingDebt, resolveCashDebt, migrateNegativeCash, actionBlockReason,
   RING_LEN, ASSET_KEYS, liquidatableValue, applyPortfolio, deckLeft,
   /* 现金不变式：现金永不为负 */
   SELL_RATE, BANK_RATE, assetLabel, payCash, sellableAssets, sellValue, liquidate, declareBankruptcy,
@@ -2575,7 +2833,7 @@ window.Engine = {
   /* 失业求职期 / 公益捐赠税前扣除 / 银翅膀 */
   isJobless, startJobless, settleAtBreak, jobHunt, donationRefund, useWing,
   /* 生活基线 / 自由圈账本 / 信用额度 */
-  lifeBaseHousing, livingBudget, ftExpenseOf, ftFinance, collateralValue, creditGradeOf, creditProfile, settleCashflow, settlementPlan,
+  lifeBaseHousing, livingBudget, ftExpenseOf, ftFinance, collateralValue, creditGradeOf, creditProfile, loanFillPlan, playerResultSummary, settleCashflow, settlementPlan,
   /* 突变点与终局结算 */
   retireBreakOf, finalSettle,
   /* 资产估值：市场周期 + 行情冲击 + 折旧 */

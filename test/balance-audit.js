@@ -3,21 +3,33 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const audit=require('../tools/audit-balance'),c=audit.load(),E=c.Engine,A=c.Act;
 let count=0;function test(n,f){f();console.log('✅ '+n);count++;}
 function game(rule){const g=E.newGame({rule,mode:'solo',seed:7});g.players[0].cash=1e8;g.players[0].energy=100;return g;}
-test('两版所有房产报价均对应本版可购买房产',()=>{
- const rows=audit.offers(c);assert.equal(rows.length,12);assert(rows.every(x=>x.buyCard));
+test('两版所有房产报价均对应本版可购买房产或初始组合',()=>{
+ const rows=audit.offers(c);assert.equal(rows.length,17);assert(rows.every(x=>x.buyCard));
 });
 test('新增报价与来源首付、单次权益收益和备注一致',()=>{
+ const offers101=c.DECK_MARKET_101.filter(x=>x.sourceCard);assert.equal(offers101.length,3);
+ for(const m of offers101){const d=[...c.DECK_SMALL,...c.DECK_BIG].find(x=>x.id===m.sourceCard);
+  assert.equal(m.prop,d.nm);assert.equal(m.price,Math.round(d.cost+d.dp*m.equityGain));assert(m.note.includes(E.money(m.price)));}
  const offers=c.DECK_MARKET_202.filter(x=>x.sourceCard);assert.equal(offers.length,4);
  for(const m of offers){const d=[...c.DECK_CAPGAIN,...c.DECK_CASHFLOW].find(x=>x.id===m.sourceCard);
   assert.equal(m.prop,d.nm);assert.equal(m.price,Math.round(d.cost+d.dp*m.equityGain));assert(m.note.includes(E.money(m.price)));}
 });
 test('每张房产报价用真实购买与出售结算，融资仅扣一次',()=>{
  for(const o of audit.offers(c)){
-  const g=game(o.rule),p=g.players[0],d=[...c.DECK_SMALL,...c.DECK_BIG,...c.DECK_CAPGAIN,...c.DECK_CASHFLOW].find(x=>x.id===o.buyCard);
-  assert(A.buyDeal(g,d).ok);const cash=p.cash;
+  const g=game(o.rule),p=g.players[0];
+  let cost, down;
+  if(o.buyCard.startsWith('portfolio:')){
+   const pf=c.PORTFOLIOS.find(x=>'portfolio:'+x.nm===o.buyCard);
+   p.assets.realEstate=[];E.applyPortfolio(p,pf);E.migrateAssets(g);
+   cost=pf.realEstate[0].cost;down=pf.realEstate[0].dp;
+  } else {
+   const d=[...c.DECK_SMALL,...c.DECK_BIG,...c.DECK_CAPGAIN,...c.DECK_CASHFLOW].find(x=>x.id===o.buyCard);
+   assert(A.buyDeal(g,d).ok);cost=d.cost;down=d.dp;
+  }
+  const cash=p.cash;
   const m=(o.rule==='101'?c.DECK_MARKET_101:c.DECK_MARKET_202).find(x=>x.id===o.id);
   const opt=A.marketImpact(g,m).options.find(x=>x.kind==='realestate');assert(opt);
-  assert(A.marketSell(g,opt).ok);assert.equal(p.cash-cash,m.price-(d.cost-d.dp));assert(!A.marketSell(g,opt).ok);
+  assert(A.marketSell(g,opt).ok);assert.equal(p.cash-cash,m.price-(cost-down));assert(!A.marketSell(g,opt).ok);
  }
 });
 test('新报价共有商铺与物流园按本人份额结算',()=>{

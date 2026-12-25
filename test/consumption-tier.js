@@ -116,12 +116,13 @@ sec('L6 财务自由档');
 /* ---------------- 支付路径 ---------------- */
 sec('实际扣款与记账');
 {
-  const gg = E.newGame({ rule: '101', mode: 'age', count: 1, names: ['甲'] });
+  const gg = E.newGame({ rule: '101', mode: 'age', count: 1, seed: 42, names: ['甲'] });
   const pp = gg.players[0];
   pp.inFT = true;                                  /* 顶到高档，便于观察加成 */
   const card = window.DECK_DOODAD_101.find(c => c.scale === 'life' && !c.extraPay);
-  const before = pp.cash;
   const cost = E.doodadCost(gg, pp, card);
+  if (pp.cash < cost.cost + card.cost) pp.cash = cost.cost + card.cost + 1000;
+  const before = pp.cash;
   const r = A.payDoodad(gg, card, cost);
   ok(r.ok, '支付成功');
   ok(pp.cash === before - cost.cost, `现金按【实付】扣减：${money(before)} → ${money(pp.cash)}`);

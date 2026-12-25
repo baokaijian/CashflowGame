@@ -89,11 +89,11 @@ function render(g,p){
     </div>
     <section class="cash-sheet__context"><h4>当前收支说明</h4><p>${esc(childText)}</p>
       <p>维护 ${d.energy} 精力/回合 · 自然恢复 ${d.recover} · ${p.retired?'退休':'在职或求职阶段'} · 缴费 ${d.family.contributionYears} 年${d.family.estimatedContributionYears?`（含旧档兼容估计 ${d.family.estimatedContributionYears} 年）`:''}。${p.out?'出局后的数值可能是清算结果。':''}</p>
-      ${g.pending&&g.pending.p===p.id&&g.pending.type==='deficit'?`<p class="neg">待处理年度缺口 ${money(g.pending.amount)}；尚未完成的补款不计为已扣现金。</p>`:''}
+      ${g.pending&&g.pending.p===p.id&&g.pending.type==='deficit'?`<p class="neg">待处理${g.pending.debtId?'资金缺口':'年度缺口'} ${money(g.pending.amount)}；尚未完成的补款不计为已扣现金。</p>`:''}
       <p>买卖、借款到账和提前还本为一次性现金往来；上方损益表展示经常收支，已到账款项反映在现金余额。</p>
-      ${(p.options.length||p.shorts.length)?`<h4>交易风险头寸</h4><p>期权和做空不计入现有游戏净资产口径，另列观察；做空回补金额会随行情变化。</p>
-        ${p.options.map(o=>`<p>${esc(o.label)} · ${o.shares} 股 · 已付权利金 ${money(o.premium*o.shares)} · 剩余 ${Math.max(0,o.expiresAt-g.turnNo)} 个回合</p>`).join('')}
-        ${p.shorts.map(s=>`<p>做空 ${esc(s.symbol)} · ${s.shares} 股 · 建仓价 ${money(s.price)}/股</p>`).join('')}`:''}
+      ${((p.options||[]).some(o=>E.optionActive(g,o))||p.shorts.length)?`<h4>交易风险头寸</h4><p>期权和做空不计入现有游戏净资产口径，另列观察；做空回补金额会随行情变化。</p>
+        ${p.options.filter(o=>E.optionActive(g,o)).map(o=>`<p>${esc(o.label)} · ${o.shares} 股 · 已付权利金 ${money(o.premium*o.shares)} · 剩余 ${Math.max(0,o.expiresAt-g.turnNo)} 个回合</p>`).join('')}
+        ${p.shorts.map(s=>`<p>做空 ${esc(E.canonicalSymbol(s.symbol))} · ${s.shares} 股 · 建仓价 ${money(s.price)}/股</p>`).join('')}`:''}
     </section>
   </article>`;
 }

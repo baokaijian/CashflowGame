@@ -37,8 +37,9 @@ function marketFace(card){
   let rows = '';
   switch(card.kind){
     case 'stock': {
-      const s2 = window.SYMBOLS && window.SYMBOLS[card.symbol];
-      rows = r('标的', esc((s2 ? s2.nm + ' ' : '') + card.symbol))
+      const sym = E.canonicalSymbol(card.symbol);
+      const s2 = E.symbolInfo(sym);
+      rows = r('标的', esc((s2 ? s2.nm + ' ' : '') + sym))
            + (s2 ? r('板块', esc(s2.board)) : '')
            + r('市场报价', money(card.price) + ' / 股');
       break;
@@ -52,7 +53,7 @@ function marketFace(card){
                             + r('影响范围', '全体出租房产'); break;
     case 'disaster':    rows = r('受灾标的', esc(card.target || '房产 / 土地')) + r('损失', '资产归零'); break;
   }
-  const sym = card.symbol && window.SYMBOLS && window.SYMBOLS[card.symbol];
+  const sym = card.symbol && E.symbolInfo(card.symbol);
   const title = card.nm || (sym ? sym.nm + ' 报价' : '') || MARKET_TITLE[card.kind] || '市场行情';
   return cardface('市场行情', card.id, title, rows, card.note);
 }
@@ -134,11 +135,17 @@ function finishTurnAction(){
   E.clearPending(g);
   U.closeModal();
   window.UiGame.renderAll();
+  if(g && g.pending) showPending();
 }
 
 /* ------------------------------ 主分发 ------------------------------ */
 function showPending(){
-  const game = G(), g = game.g, P = g.pending;
+  const game = G(), g = game.g;
+  if(!g) return;
+  if(!g.over && E.hasPendingDebts(g) && !(g.pending && g.pending.debtId)){
+    E.activatePendingDebt(g);
+  }
+  const P = g.pending;
   if(!P) return;
   const p = g.players[P.p];
   if(['opportunity','opportunity202'].includes(P.type)&&A.opportunityState(g).decision)return showInvestmentOpportunity(g,p,P);
@@ -193,7 +200,14 @@ function showInvestmentOpportunity(g,p,P){
     return finishTurnAction();
   }
   if(flow.view!=='choices'&&P.deal){
-    if(P.market&&!P.impact){P.impact=A.marketImpact(g,P.market);P.quoteRecorded=true;}
+    if(P.market&&!P.impact){
+      P.impact=A.marketImpact(g,P.market);P.quoteRecorded=true;
+      if(E.hasPendingDebts(g)){
+        E.activatePendingDebt(g);
+        window.UiGame.renderAll();window.UiGame.saveState();
+        return showPending();
+      }
+    }
     return showDealCard(g,p,P.deal,P);
   }
   const opts=advanced?
@@ -492,6 +506,15 @@ function setMarketOnly(g,p,P){
 }
 function returnFromMarket(g,p,P,complete){
   if(G().g!==g||g.pending!==P)return;
+  if(E.hasPendingDebts(g)){
+    E.activatePendingDebt(g);
+    showPending();
+    return U.toast('请先处理强制平仓资金缺口，再继续市场结算。','err');
+  }
+  if(complete){
+    const chk = A.canCompleteMarket(g, P);
+    if(!chk.ok) return U.toast(chk.msg, 'err');
+  }
   const parent=P.returnOpportunity;
   if(!parent){finishTurnAction();return;}
   parent.impact=P.impact;parent.quoteRecorded=P.quoteRecorded;
@@ -511,11 +534,18 @@ function checkEscapePrompt(g, p){
 function showMarket(g, p, P){
   if(!P.impact) P.impact = A.marketImpact(g, P.card);
   if(!P.quoteRecorded){A.applyMarketQuote(g,P.card);P.quoteRecorded=true;}
+  if(E.hasPendingDebts(g)){
+    E.activatePendingDebt(g);
+    window.UiGame.renderAll();window.UiGame.saveState();
+    return showPending();
+  }
   /* 行情冲击只执行一次，交易清单每次按当前持仓重建，避免连续出售使用旧下标。
      旧存档里的行情选项也在这里替换为带房产编号和份额价格的新选项。 */
-  const card = P.card, opt = A.marketOptions(g, card);
+  const card = P.card, opt = A.marketOptions(g, card, P.impact);
   P.impact.options = opt;
   const forced = (P.impact.forced||[]);
+  const doneCheck = A.canCompleteMarket(g, P);
+  const bizLimit = A.marketBusinessLimit(card);
   const mine = opt.filter(o=>o.pid===p.id);
   const others = opt.filter(o=>o.pid!==p.id);
   U.openModal(`
@@ -524,6 +554,8 @@ function showMarket(g, p, P){
       ${P.returnOpportunity?opportunityProgress(P.returnOpportunity):''}
       ${face('market', card)}
       ${P.impact.note?`<p class="hint">${esc(P.impact.note)}</p>`:''}
+      ${!doneCheck.ok && doneCheck.missing && doneCheck.missing.length?`<p class="hint neg" data-disaster-required>⚠️ 灾害损失必须处理：<b>${doneCheck.missing.map(x=>esc(x.name)).join('、')}</b> 须各选择 1 处受灾资产确认损失后，才能完成市场结算。</p>`:''}
+      ${isFinite(bizLimit)?`<p class="hint" data-business-limit>限次规则：本次并购每位玩家最多可选择 <b>${bizLimit}</b> 家经营项目出售（也可放弃不卖）。</p>`:''}
       ${forced.length?`<div class="sec"><div class="sec__title">强制平仓结算</div>
         <div class="rowlist">${forced.map(x=>`<div class="rowlist__row"><span>${esc(x.text)}</span><b class="${x.good?'pos':'neg'}">${x.good?'获利':'亏损'}</b></div>`).join('')}</div></div>`:''}
       ${opt.length?`
@@ -533,11 +565,11 @@ function showMarket(g, p, P){
             <span>${o.ico} <b>${esc(o.pname)}</b> · ${esc(o.label)}<br><span class="muted">${esc(o.sub)}</span></span>
             <button class="btn btn--s btn--outline" data-sell="${o.id}">${o.kind==='option'?'行权':o.kind==='savings'?'兑付':(o.kind==='disaster'||o.kind==='land-disaster'?'确认损失':'卖出')}</button>
           </div>`).join('')}
-        </div>`:`<p class="muted">本轮没有可交易的资产。</p>`}
+        </div>`:`<p class="muted">${card.kind==='disaster'?'所有受影响玩家的灾害损失已处理完毕（或无人持有受灾类型资产）。':isFinite(bizLimit)&&P.impact.used&&Object.keys(P.impact.used).length?'本次并购名额已用完或无更多可售经营项目。':'本轮没有可交易的资产。'}</p>`}
       <div class="sec__total" style="margin-top:12px"><span>你的现金</span><span class="money">${money(p.cash)}</span></div>
       <p class="hint">提示：行情卡对所有玩家的同类资产同时生效，可按顺序为每位玩家操作。</p>
     </div>
-    ${foot(`${P.returnOpportunity&&!P.returnOpportunity.flow.decision?'<button class="btn btn--tonal" data-market-back>返回投资，行情稍后处理</button>':''}<button class="btn btn--primary" data-ok>完成市场结算</button>`)}`,
+    ${foot(`${P.returnOpportunity&&!P.returnOpportunity.flow.decision?'<button class="btn btn--tonal" data-market-back>返回投资，行情稍后处理</button>':''}<button class="btn btn--primary" data-ok ${doneCheck.ok?'':'disabled'}>${doneCheck.ok?'完成市场结算':'请先选择受灾资产'}</button>`)}`,
     { onMount(m){
       $$('[data-sell]',m).forEach(b=>b.onclick=()=>{
         // 重绘或恢复存档后，旧按钮不能再次提交，也不能操作另一局的状态。
@@ -592,22 +624,30 @@ function shortfallPanel(g, p, amount){
 /* 绑定资金不足面板上的三个动作 */
 function bindShortfall(m, g, p, amount){
   const loan = $('[data-short-loan]', m);
-  if(loan) loan.onclick = ()=>{ U.closeModal(); window.UiGame.openLoan(amount - p.cash); };
+  if(loan) loan.onclick = ()=>{ U.closeModal(); window.UiGame.openLoan(amount - p.cash, p.id); };
   $$('[data-sellone]', m).forEach(b=>b.onclick = ()=>{
     const parts = b.dataset.sellone.split(':');
     const r = A.liquidate(g, p, parts[0], +parts[1],parts[2]);
     if(!r.ok) return U.toast(r.msg || '变卖失败', 'err');
     U.toast(`已变现 ${money(r.value)}`, 'ok');
     window.UiGame.renderAll();
+    window.UiGame.saveState();
     showPending();                      /* 重渲染当前卡片，缺口与按钮状态实时刷新 */
   });
   const bk = $('[data-bankrupt]', m);
   if(bk) bk.onclick = ()=>{
     U.confirmBox('宣告破产',
-      `你将失去全部资产（银行按半价收购抵债）并退出本局游戏。<br><span class="muted">确定要宣告破产吗？</span>`,
+      `<b>${esc(p.name)}</b> 将失去全部资产（银行按半价收购抵债）并退出本局游戏。<br><span class="muted">确定要宣告破产吗？</span>`,
       '确认破产退出', ()=>{
+        const isDebt = !!(g.pending && g.pending.debtId && g.pending.p === p.id);
         A.declareBankruptcy(g, p);
-        finishTurnAction();
+        if(isDebt){
+          U.closeModal();
+          window.UiGame.renderAll();
+          window.UiGame.saveState();
+        } else {
+          finishTurnAction();
+        }
         p.reportShown = true;
         /* 统一规则：破产 → 立刻给出局者本人的复盘（即使本局因此结束）。
            复盘页脚在「本局已结束」时会提供「查看战绩 / 再来一局」。 */
@@ -659,26 +699,42 @@ function showRest(g, p, P){
 function showDeficit(g, p, P){
   const amount = P.amount;
   const enough = p.cash >= amount;
+  const isDebt = !!P.debtId;
   const f = p.inFT ? E.ftFinance(p) : E.finance(p);
+  const queueLeft = isDebt ? E.pendingDebts(g).length : 0;
   U.openModal(`
-    <div class="modal__head"><h3>📉 入不敷出</h3></div>
+    <div class="modal__head"><h3>📉 ${esc(isDebt ? `${p.name} · ${P.title || '资金缺口补款'}` : '入不敷出')}</h3></div>
     <div class="modal__body">
-      <p class="hint">本次年度结算的收入已经盖不住支出 —— 这通常发生在<b>失业没有工资</b>、
-        或<b>贷款月供超过了收入</b>的时候。</p>
-      <div class="sec__total"><span>年度结算缺口</span><span class="money neg">${money(amount)}</span></div>
-      <div class="sec__total"><span>月现金流</span><span class="money neg">${money(f.cashflow)}</span></div>
-      <div class="sec__total"><span>手头现金</span><span class="money ${enough?'':'neg'}">${money(p.cash)}</span></div>
-      ${E.isJobless(p) ? `<p class="hint" style="margin-top:8px">📉 你当前处于<b>失业状态</b>，工资为 0。
+      ${isDebt
+        ? `<p class="hint" data-debt-reason>${esc(P.reason || '需补足资金缺口后才能继续本局游戏。')}${queueLeft > 1 ? `（当前共有 ${queueLeft} 位受影响玩家待依次处理）` : ''}</p>
+           ${P.totalLoss && P.totalLoss > amount ? `<div class="sec__total"><span>平仓总损失</span><span class="money neg">${money(P.totalLoss)}</span></div><div class="sec__total"><span>已抵扣可用现金</span><span class="money">${money(P.cashUsed || 0)}</span></div>` : ''}
+           <div class="sec__total"><span>待补资金缺口</span><span class="money neg" data-debt-amount>${money(amount)}</span></div>`
+        : `<p class="hint">本次年度结算的收入已经盖不住支出 —— 这通常发生在<b>失业没有工资</b>、
+           或<b>贷款月供超过了收入</b>的时候。</p>
+           <div class="sec__total"><span>年度结算缺口</span><span class="money neg">${money(amount)}</span></div>
+           <div class="sec__total"><span>月现金流</span><span class="money neg">${money(f.cashflow)}</span></div>`}
+      <div class="sec__total"><span>${isDebt ? `${esc(p.name)} 手头现金` : '手头现金'}</span><span class="money ${enough?'':'neg'}">${money(p.cash)}</span></div>
+      ${!isDebt && E.isJobless(p) ? `<p class="hint" style="margin-top:8px">📉 你当前处于<b>失业状态</b>，工资为 0。
         越早求职成功，这个缺口就越早止住。</p>` : ''}
       ${enough ? '' : shortfallPanel(g, p, amount)}
     </div>
     ${foot(`
       ${enough ? '' : `<button class="btn btn--danger" data-bankrupt>宣告破产</button>`}
       <button class="btn btn--primary" data-ok ${enough?'':'disabled'}>
-        ${enough ? `动用储蓄补上 ${money(amount)}` : `还差 ${money(amount - p.cash)}`}</button>
+        ${enough ? (isDebt ? `支付缺口 ${money(amount)}` : `动用储蓄补上 ${money(amount)}`) : `还差 ${money(amount - p.cash)}`}</button>
     `)}`,
     { onMount(m){
       $('[data-ok]',m).onclick = ()=>{
+        if(!m.isConnected || G().g !== g || g.pending !== P) return;
+        if(isDebt){
+          const r = A.payCashDebt(g, P.debtId);
+          if(!r.ok) return U.toast(r.msg, 'err');
+          U.closeModal();
+          window.UiGame.renderAll();
+          window.UiGame.saveState();
+          if(g.pending) showPending();
+          return;
+        }
         const r = A.payDeficit(g, amount);
         if(!r.ok) return U.toast(r.msg, 'err');
         const landed = P.landed;
