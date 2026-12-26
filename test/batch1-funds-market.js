@@ -260,11 +260,14 @@ test('02 科创50ETF 统一证券身份（588000 / 旧 588888），兼容旧持�
   assert.equal(E.stockPrice(g, '588888'), 52);
   // 旧卡（symbol:'588888'）仍能匹配新代码持仓并各自卖出
   const legacyCard = { id:'m20', kind:'stock', symbol:'588888', price:118 };
-  const opts = A.marketOptions(g, legacyCard);
+  E.setPending(g, { type:'market', card:legacyCard });
+  g.pending.impact = A.marketImpact(g, legacyCard);
+  const opts = A.marketOptions(g, legacyCard, g.pending.impact);
   assert.equal(opts.length, 2);
   const cashBefore = p.cash;
   assert(A.marketSell(g, opts[0]).ok);
   assert(A.marketSell(g, opts[1]).ok);
+  E.clearPending(g);
   assert.equal(p.cash - cashBefore, 300 * 118);
   assert.equal(p.assets.stocks.length, 0);
 });
@@ -333,15 +336,17 @@ test('03 M34 住宅与 M35 土地按类别识别 + 多人共有同一实体损�
   g.pending.impact = A.marketImpact(g, m34);
   const opts34 = A.marketOptions(g, m34, g.pending.impact);
   assert(opts34.every(o => o.label.includes('长租公寓整栋')), 'M34 仅匹配住宅类，不误伤写字楼或小地块');
-  assert.equal(opts34.length, 2);
-  // 甲选择损毁该共有实体 → 乙名下份额同步清除、租金归零、挂牌撤销、不能重复损毁
+  assert.equal(opts34.length, 1, '共有同一实体按实体生成 1 项受灾选项并覆盖全部共有人');
+  assert.equal(opts34[0].owners.join(','), '0,1');
+  // 损毁该共有实体 → 甲乙名下份额同步清除、租金归零、挂牌撤销、不能重复损毁
   assert(A.marketSell(g, opts34[0]).ok);
   assert.equal(p0.assets.realEstate.some(x => x.propertyId === prop.id), false);
   assert.equal(p1.assets.realEstate.some(x => x.propertyId === prop.id), false);
   assert.equal(E.propertyListings(g).filter(x => x.propertyId === prop.id).length, 0);
   assert.equal(E.finance(p1).inc.realEstate, 0);
   assert.equal(E.appraiseAll(g, p1).collateral, 0);
-  assert.equal(A.marketSell(g, opts34[1]).ok, false, '不能重复损毁同一实体');
+  assert.equal(A.marketSell(g, opts34[0]).ok, false, '不能重复损毁同一实体');
+  assert.equal(A.marketSell(g, { ...opts34[0], pid:1, assetId:r1.holdingId }).ok, false, '另一共有人也不能重复损毁同一实体');
   assert.equal(A.canCompleteMarket(g, g.pending).ok, true);
   // 检查 M35 命中郊区小地块（realEstate 土地类）
   E.clearPending(g);

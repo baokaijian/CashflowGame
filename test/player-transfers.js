@@ -28,8 +28,9 @@ test('不能整除股数的成交款不取整单位成本，已有同股持仓�
  const result=A.transferAsset(g,seller,buyer,'stock',item.holdingId,1000);assert(result.ok);near(result.item.cost*3,1000);
  assert.equal(buyer.assets.stocks.length,2);assert.equal(buyer.assets.stocks[0].cost,5);
  const saved=copy(g);E.migrateTime(saved);near(saved.players[1].assets.stocks[1].cost*3,1000);
- const opt=A.marketOptions(saved,{kind:'stock',symbol:'AUDIT',price:500}).find(o=>o.assetId===result.item.holdingId);
- assert(A.marketSell(saved,{...opt,qty:1}).ok);near(saved.players[1].assets.stocks[1].cost*2,2000/3);
+ const mStk={kind:'stock',symbol:'AUDIT',price:500};E.setPending(saved,{type:'market',card:mStk});saved.pending.impact=A.marketImpact(saved,mStk);
+ const opt=A.marketOptions(saved,mStk,saved.pending.impact).find(o=>o.assetId===result.item.holdingId);
+ assert(A.marketSell(saved,{...opt,qty:1}).ok);near(saved.players[1].assets.stocks[1].cost*2,2000/3);E.clearPending(saved);
 });
 test('企业成本更新，经营年数与合同保留，行情收购与新成本一致',()=>{
  const {g,seller,buyer,item}=fixture('business');item.orgContract={id:'test',fee:.2,upkeep:.3};
@@ -40,9 +41,9 @@ test('企业成本更新，经营年数与合同保留，行情收购与新成�
  assert.notEqual(result.item.orgContract,item.orgContract);
  assert.equal(E.appraiseAsset(g,'business',result.item).decay,decay,'转手不能恢复为零年折旧');
  buyer.pos=1;E.movePlayer(g,buyer,1);assert.equal(result.item.heldYears,9);
- const quote={kind:'business',rate:1.5};A.marketImpact(g,quote);
- const opt=A.marketOptions(g,quote).find(o=>o.pid===buyer.id);assert.equal(opt.price,4500);
- const before=buyer.cash;assert(A.marketSell(g,opt).ok);assert.equal(buyer.cash-before,4500);
+ const quote={kind:'business',rate:1.5};E.setPending(g,{type:'market',card:quote});g.pending.impact=A.marketImpact(g,quote);
+ const opt=A.marketOptions(g,quote,g.pending.impact).find(o=>o.pid===buyer.id);assert.equal(opt.price,4500);
+ const before=buyer.cash;assert(A.marketSell(g,opt).ok);assert.equal(buyer.cash-before,4500);E.clearPending(g);
 });
 test('零元转让是零取得成本；重复提交和再次转手后的旧编号不可用',()=>{
  const {g,seller,buyer,item}=fixture('business');const oldId=item.holdingId;

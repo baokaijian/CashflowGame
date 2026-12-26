@@ -226,7 +226,7 @@ function amortize(g,p,schedule){
     p.loans[key].periods+=row.periods;
     if(row.start>0 && row.balance===0){
       const n=p.loans[key].periods;
-      log(g,`${p.name} 的${loanType(key).nm}已还清（共摊还 ${n} 期 ≈ ${toYears(n)} 年），后续月份不再扣该笔月供`,'good',p.name);
+      log(g,`${p.name} 的${loanType(key).nm}已还清（共摊还 ${n} 期 ≈ ${toYears(n)} 年），后续月份不再扣该笔月供`,'good',p.name,{pid:p.id,scope:'private'});
     }
   });
 }
@@ -294,7 +294,7 @@ function prepay(g, p, key, amount, mode){
     p.loans[key].due = plan.after.due;
   }
   const cleared = plan.after.balance <= 0;
-  log(g, `${p.name} 提前偿还${t.nm} ${money(plan.amt)}${plan.fee ? `（违约金 ${money(plan.fee)}）` : ''}${cleared ? '，该笔贷款已结清' : `，剩余本金 ${money(plan.after.balance)}`}`, cleared ? 'good' : 'info', p.name);
+  log(g, `${p.name} 提前偿还${t.nm} ${money(plan.amt)}${plan.fee ? `（违约金 ${money(plan.fee)}）` : ''}${cleared ? '，该笔贷款已结清' : `，剩余本金 ${money(plan.after.balance)}`}`, cleared ? 'good' : 'info', p.name, {pid:p.id,scope:'private'});
   milestone(g, p, `第 ${g.round} 轮提前偿还${t.nm} ${money(plan.amt)}${plan.fee ? `（违约金 ${money(plan.fee)}）` : ''}${cleared ? '，贷款结清' : `，剩余 ${money(plan.after.balance)}`}`, 'info');
   return { ok:true, paid:plan.need, fee:plan.fee, principal:plan.amt, cleared, mode:plan.mode,
     before:plan.before, after:plan.after, savedInterest:plan.savedInterest };
@@ -522,7 +522,7 @@ function healthCrisis(g, p){
   p.energy      = Math.round(energyMax(g, p) * EN.crisisRecoverRatio);
   bump(p, 'crises');
   milestone(g, p, `第 ${g.round} 轮精力耗尽引发健康危机：强制休养 ${EN.crisisRestTurns} 个回合，此后每月新增医疗支出 ${money(p.medicalExp)}`, 'bad');
-  log(g, `${p.name} 精力耗尽、健康亮红灯：强制休养 ${EN.crisisRestTurns} 个回合，每月新增医疗支出 ${money(p.medicalExp)}`, 'bad', p.name);
+  log(g, `${p.name} 精力耗尽、健康亮红灯：强制休养 ${EN.crisisRestTurns} 个回合，每月新增医疗支出 ${money(p.medicalExp)}`, 'bad', p.name, {pid:p.id,scope:'private'});
   return { type:'health', by:p.id, name:p.name, medical:p.medicalExp, rest:EN.crisisRestTurns, energy:Math.round(p.energy) };
 }
 /* 失业：不再是「付一笔钱就结束」，而是进入求职期 —— 工资归零、支出照付。
@@ -1299,7 +1299,7 @@ function recordCashflowChanges(g,cause){
       ...cashflowChanges(before.annual,now.annual),
       '这是当前收支与未来结算的变化，不是又一次发薪；买卖价款、借款到账及提前还本属于一次性现金往来，另见交易日志。'];
     log(g,`${p.name} 月净现金流 ${money(before.monthly.amount)} → ${money(now.monthly.amount)}；${cashflowTrend(before.monthly.amount,now.monthly.amount)}。${cause?'触发：'+cause:'收支发生变化'}`,
-      now.monthly.amount<before.monthly.amount?'bad':now.monthly.amount>before.monthly.amount?'good':'info',p.name);
+      now.monthly.amount<before.monthly.amount?'bad':now.monthly.amount>before.monthly.amount?'good':'info',p.name,{pid:p.id,scope:'private'});
     g.log[0].cashflowDetails=details;
     g.log[0].cashflowSummary={kind:'preview',from:before.monthly.amount,to:now.monthly.amount,changes,
       annualFrom:before.annual.amount,annualTo:now.annual.amount,
@@ -1597,6 +1597,7 @@ function newPlayer(i, name, job, color, icon){
 }
 
 /* ------------------------------ 开局 ------------------------------ */
+let gameSeq = 0;
 function newGame(cfg){
   /* 游戏模式：age = 年龄模式（20 岁起步，70 岁终龄结算）；
      solo = 单人模式（同为年龄制，但只有 1 位玩家，且启用退休断崖与机构替代）；
@@ -1612,6 +1613,7 @@ function newGame(cfg){
   const careers = shuffle(CAREERS.slice(), rng);
   const portfolios = shuffle(PORTFOLIOS.slice(), rng);
   const g = {
+    gameId: `g_${++gameSeq}_${rngState.seed || 0}`,
     rule: cfg.rule || '101',
     mode,
     startAge: AGE_START, endAge: AGE_END, timeVersion: 2,
@@ -1670,7 +1672,7 @@ function newGame(cfg){
     ? `跳出条件：被动收入 > 总支出 × ${escapeMargin(g)}；启用资本利得/大额现金流卡、做空与期权。`
     : `跳出条件：被动收入 > 总支出 × ${escapeMargin(g)}；投资机会格仅抽投资卡。`, 'info');
   g.players.forEach(p=>{
-    log(g, `${p.name} 抽到【${p.job.name}】工资 ${money(p.salary)}，起始现金 ${money(p.cash)}`, 'info', p.name);
+    log(g, `${p.name} 抽到【${p.job.name}】工资 ${money(p.salary)}，起始现金 ${money(p.cash)}`, 'info', p.name, {pid:p.id,scope:'private'});
   });
   if(isSolo(g)){
     const S = window.SOLO;
@@ -1717,8 +1719,29 @@ function applyPortfolio(p, pf){
 }
 
 /* ------------------------------ 日志 ------------------------------ */
-function log(g, text, type, who){
-  g.log.unshift({ text, type:type||'info', who:who||'', t:Date.now(), round:g.round });
+function log(g, text, type, who, meta){
+  let whoName = '';
+  let pid = null;
+  if(who && typeof who === 'object' && who.id != null){
+    whoName = who.name || '';
+    pid = who.id;
+  } else {
+    whoName = who || '';
+  }
+  const m = (meta && typeof meta === 'object') ? meta : null;
+  if(m && m.pid != null) pid = m.pid;
+  else if(pid == null && whoName && g && Array.isArray(g.players)){
+    const matches = g.players.filter(x=>x && x.name === whoName);
+    if(matches.length === 1) pid = matches[0].id;
+  }
+  const entry = { text, type:type||'info', who:whoName, t:Date.now(), round:g.round };
+  if(pid != null) entry.pid = pid;
+  if(m && m.scope) entry.scope = m.scope;
+  else if(!whoName && pid == null) entry.scope = 'public';
+  if(m && Array.isArray(m.participants) && m.participants.length){
+    entry.participants = [...new Set(m.participants.filter(x=>x!=null))];
+  }
+  g.log.unshift(entry);
   if(g.log.length > 300) g.log.length = 300;
 }
 
@@ -1732,9 +1755,12 @@ function yearsLeft(g, p){ return Math.max(0, g.endAge - ageOf(g, p)); }
 function maxYears(g){ return g.endAge - g.startAge; }
 function maxRounds(g){ return Infinity; }  /* 兼容旧调用；年龄模式也没有固定轮数上限 */
 function lifeComplete(g, p){ return isAgeMode(g) && ageOf(g, p) >= g.endAge; }
+function isPaused(p){ return !!(p && (p.pausedThisTurn || numOr(p.skipTurns) > 0)); }
+function isLandRealEstate(re){ return !!(re && (re.tier === 'land' || /地块|用地|土地/.test(re.nm || ''))); }
 
 /* 旧档保留已经发生的现金和年龄，从恢复点开始按发薪日推进，绝不重发历史收入。 */
 function migrateTime(g){
+  if(!g.gameId) g.gameId = `legacy_${(g.rngState && g.rngState.seed) || 0}_${(g.players && g.players.length) || 0}`;
   if(g.timeVersion === 2){
     migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
     expireOptions(g);
@@ -1916,7 +1942,7 @@ function markTurnPause(g){
     p.skipTurns--;
     p.pausedThisTurn = true;
     p.pausedNotified = false;                 /* 交给界面去提示一次 */
-    log(g, `${p.name} 本回合暂停（剩余 ${p.skipTurns} 轮）`, 'sys', p.name);
+    log(g, `${p.name} 本回合暂停（剩余 ${p.skipTurns} 轮）`, 'sys', p.name, {pid:p.id,scope:'public'});
   } else {
     p.pausedThisTurn = false;
   }
@@ -2122,7 +2148,7 @@ function movePlayer(g, p, steps){
     p.cashflowPreview=cashflowSnapshot(g,p);
     log(g, `${p.name} 经过${p.inFT ? '分红日' : '发薪日'}：结算 1 年（${since}→${p.age} 岁）`
       + (amount >= 0 ? `，入账 ${money(amount)} = 年结余 ${money(amount)} × 1`
-                     : `，入不敷出 ${money(-amount)}`)+`；${audit.summary}${audit.causes?'；原因：'+audit.causes:''}。`, amount >= 0 ? 'good' : 'bad', p.name);
+                     : `，入不敷出 ${money(-amount)}`)+`；${audit.summary}${audit.causes?'；原因：'+audit.causes:''}。`, amount >= 0 ? 'good' : 'bad', p.name, {pid:p.id,scope:'private'});
     g.log[0].cashflowDetails=audit.details;
     g.log[0].cashflowSummary=audit.overview;
   }
@@ -2333,13 +2359,183 @@ function activatePendingDebt(g){
   };
   return g.pending;
 }
+function sanitizePendingForOutPlayer(g, pending){
+  if(!pending || !g) return null;
+  const owner = g.players[pending.p];
+  if(pending.type === 'opportunity202' && owner && owner.out){
+    if(pending.market && (!pending.flow || !pending.flow.marketDone)){
+      pending.flow = pending.flow || {};
+      pending.flow.decision = pending.flow.decision || 'bankrupt';
+      return {
+        type: 'market', card: pending.market, p: pending.p,
+        title: '市场行情', ico: '📈',
+        impact: pending.impact, quoteRecorded: pending.quoteRecorded
+      };
+    }
+    return null;
+  }
+  if(pending.type === 'market' && pending.returnOpportunity){
+    const parentOwner = g.players[pending.returnOpportunity.p];
+    if(parentOwner && parentOwner.out){
+      delete pending.returnOpportunity;
+    }
+    return pending;
+  }
+  if(owner && owner.out && ['opportunity','doodad','charity','baby','downsized','rest','business','dream','ftEvent'].includes(pending.type)){
+    return null;
+  }
+  if(owner && owner.out && pending.type === 'deficit' && !pending.debtId){
+    return null;
+  }
+  return pending;
+}
+
+/* 灾害资产类别匹配与共有产权约束求解（单源真值：供清待办、选项生成与实际提交共用） */
+function matchDisasterAsset(kind, item, card){
+  if(!card || card.kind !== 'disaster' || !item) return false;
+  const target = card.target || '';
+  const nm = item.nm || '';
+  if(kind === 'lands'){
+    return /土地|地块|用地/.test(target);
+  }
+  if(kind !== 'realEstate') return false;
+  if(/土地|地块|用地/.test(target)) return isLandRealEstate(item);
+  if(/公寓/.test(target)) return item.tier === 'apt' || /公寓/.test(nm);
+  if(/住宅/.test(target)) return item.tier === 'res' || item.opProfile === 'residential' || /住宅|学区房|老破小|法拍房/.test(nm);
+  return nm.indexOf(target) >= 0 || target.indexOf(nm) >= 0;
+}
+function popcount(n){ let c = 0; while(n){ n &= n - 1; c++; } return c; }
+function disasterPlan(g, card, impact){
+  const empty = { active:false, entities:[], entityByKey:{}, allowedEntityIds:new Set(), blockedReasons:{}, pendingPids:[], autoExemptPids:[], unresolvedPids:[], bestCover:0 };
+  if(!g || !card || card.kind !== 'disaster') return empty;
+  const dis = (impact && impact.disaster) || {};
+  const resolved = dis.resolved || {};
+  const exemptions = dis.exemptions || {};
+  const destroyedSet = new Set(dis.destroyedProperties || []);
+  const activePlayers = g.players.filter(p=>p && !p.out && !p.finished);
+  const entityMap = new Map();
+
+  activePlayers.forEach(p=>{
+    (p.assets.realEstate || []).forEach((re, ix)=>{
+      if(!matchDisasterAsset('realEstate', re, card)) return;
+      if(re.propertyId && destroyedSet.has(re.propertyId)) return;
+      const key = re.propertyId ? ('prop:' + re.propertyId) : ('re:' + p.id + ':' + (re.holdingId || ix));
+      let ent = entityMap.get(key);
+      if(!ent){
+        ent = { key, kind:'disaster', propertyId:re.propertyId || null, label:assetName(re), owners:new Set(), items:[] };
+        entityMap.set(key, ent);
+      }
+      ent.owners.add(p.id);
+      ent.items.push({ pid:p.id, pname:p.name, assetId:re.holdingId || null, ix, item:re });
+    });
+    (p.assets.lands || []).forEach((l, ix)=>{
+      if(!matchDisasterAsset('lands', l, card)) return;
+      const key = 'land:' + p.id + ':' + (l.holdingId || ix);
+      entityMap.set(key, {
+        key, kind:'land-disaster', propertyId:null, label:l.nm,
+        owners:new Set([p.id]),
+        items:[{ pid:p.id, pname:p.name, assetId:l.holdingId || null, ix, item:l }]
+      });
+    });
+  });
+
+  const entities = [...entityMap.values()];
+  const entityByKey = Object.fromEntries(entities.map(e=>[e.key, e]));
+  const unresolvedPids = [];
+  activePlayers.forEach(p=>{
+    if(resolved[p.id] || exemptions[p.id]) return;
+    if(entities.some(e=>e.owners.has(p.id))) unresolvedPids.push(p.id);
+  });
+
+  const legalEntities = entities.filter(e=>{
+    for(const pid of e.owners){
+      if(resolved[pid]) return false;
+    }
+    return true;
+  });
+
+  const idxOf = new Map(unresolvedPids.map((pid, i)=>[pid, i]));
+  const legalWithMask = legalEntities.map(e=>{
+    let mask = 0;
+    e.owners.forEach(pid=>{ if(idxOf.has(pid)) mask |= (1 << idxOf.get(pid)); });
+    return { ent:e, mask };
+  }).filter(x=>x.mask > 0);
+
+  const memo = new Map();
+  function solveMax(remMask){
+    if(remMask === 0) return 0;
+    if(memo.has(remMask)) return memo.get(remMask);
+    let best = 0;
+    for(const x of legalWithMask){
+      if((remMask & x.mask) === x.mask){
+        const val = popcount(x.mask) + solveMax(remMask ^ x.mask);
+        if(val > best) best = val;
+      }
+    }
+    memo.set(remMask, best);
+    return best;
+  }
+
+  const fullMask = unresolvedPids.length ? ((1 << unresolvedPids.length) - 1) : 0;
+  const bestCover = solveMax(fullMask);
+  const allowedEntityIds = new Set();
+  const blockedReasons = {};
+
+  entities.forEach(e=>{
+    const hitResolved = [...e.owners].filter(pid=>resolved[pid]);
+    if(hitResolved.length){
+      const names = hitResolved.map(pid=>g.players[pid] ? g.players[pid].name : '').filter(Boolean).join('、');
+      blockedReasons[e.key] = `该房产共有人（${names}）本轮已承受过灾害损失，不能再次受损。`;
+      return;
+    }
+    const found = legalWithMask.find(x=>x.ent.key === e.key);
+    if(!found) return;
+    const after = popcount(found.mask) + solveMax(fullMask ^ found.mask);
+    if(after === bestCover){
+      allowedEntityIds.add(e.key);
+    } else {
+      const stranded = unresolvedPids.filter(pid=>{
+        const bit = 1 << idxOf.get(pid);
+        if(found.mask & bit) return false;
+        const rem = fullMask ^ found.mask;
+        return !legalWithMask.some(y=>(y.mask & bit) && (rem & y.mask) === y.mask);
+      }).map(pid=>g.players[pid] ? g.players[pid].name : '').filter(Boolean);
+      blockedReasons[e.key] = stranded.length
+        ? `若先损毁「${e.label}」，将导致共有人 ${stranded.join('、')} 失去合法选择（会迫使同一人重复受损），请先选择共有受灾房产。`
+        : `若先损毁「${e.label}」，将减少本轮可合法覆盖的受灾人数，请改选满足全体约束的房产。`;
+    }
+  });
+
+  const autoExemptPids = unresolvedPids.filter(pid=>{
+    const bit = 1 << idxOf.get(pid);
+    return !legalWithMask.some(x=>(x.mask & bit) !== 0);
+  });
+  const pendingPids = bestCover > 0 ? unresolvedPids.filter(pid=>!autoExemptPids.includes(pid)) : [];
+  return { active:true, entities, entityByKey, allowedEntityIds, blockedReasons, pendingPids, autoExemptPids, unresolvedPids, bestCover };
+}
+function hasUnresolvedDisaster(g, pending){
+  if(!g || g.over) return false;
+  const P = pending || g.pending;
+  if(!P) return false;
+  const card = P.type === 'market' ? P.card
+             : (P.type === 'opportunity202' && !(P.flow && P.flow.marketDone) ? P.market : null);
+  if(!card || card.kind !== 'disaster') return false;
+  return disasterPlan(g, card, P.impact).pendingPids.length > 0;
+}
+
 function resolveCashDebt(g, debtId){
   if(!g) return null;
   g.pendingDebts = pendingDebts(g).filter(d=>d && d.id !== debtId && d.amount > 0 && g.players[d.pid] && !g.players[d.pid].out);
   const prevReturn = (g.pending && g.pending.debtId === debtId) ? (g.pending.returnPending || null) : null;
-  if(g.pending && g.pending.debtId === debtId) g.pending = prevReturn;
-  if(g.over){ g.pending = null; return null; }
+  if(g.pending && g.pending.debtId === debtId){
+    g.pending = sanitizePendingForOutPlayer(g, prevReturn);
+  } else if(g.pending){
+    g.pending = sanitizePendingForOutPlayer(g, g.pending);
+  }
+  if(g.over){ g.pending = null; g.pendingDebts = []; return null; }
   if(hasPendingDebts(g)) return activatePendingDebt(g);
+  checkLastStanding(g);
+  if(g.over){ g.pending = null; g.pendingDebts = []; return null; }
   return g.pending;
 }
 /* 兼容已保存负现金的未结束对局：转为待处理缺口，不重复强平、不免债、不放行。 */
@@ -2353,7 +2549,7 @@ function migrateNegativeCash(g){
       pid: p.id, amount: owe, totalLoss: owe, cashUsed: 0,
       reason: '历史对局遗留负现金缺口', title: '待处理资金缺口', source: 'legacy-negative-cash'
     });
-    log(g, `${p.name} 的未结束存档存在负现金 ${money(-owe)}，已转为待处理资金缺口（未重复强平，须先筹资、变卖或破产清算后再继续）`, 'bad', p.name);
+    log(g, `${p.name} 的未结束存档存在负现金 ${money(-owe)}，已转为待处理资金缺口（未重复强平，须先筹资、变卖或破产清算后再继续）`, 'bad', p.name, {pid:p.id,scope:'private'});
   });
   if(hasPendingDebts(g)) activatePendingDebt(g);
   return g;
@@ -2373,18 +2569,24 @@ function actionBlockReason(g, p, action){
   if(lifeComplete(g, p)){
     if(!isDebtFix || !hasOwnDebt) return '已到达终龄，请结束回合完成人生结算（不能再借还、交易或出圈）。';
   }
-  if(p.pausedThisTurn){
+  if(isPaused(p)){
     if(action === 'surrender') return '';
-    if(!isDebtFix || !hasOwnDebt) return '本回合处于暂停 / 休养状态，不能进行借还、交易或行动。';
+    if(!isDebtFix || !hasOwnDebt) return '处于暂停 / 休养状态，不能进行借还、自愿交易或行动。';
   }
   return '';
 }
 
-function setPending(g, obj){ obj.p = g.cur; g.pending = obj; return g.pending; }
+function setPending(g, obj){
+  if(!g || !obj) return null;
+  obj.p = g.cur;
+  if(!obj.pendingId) obj.pendingId = `p_${g.turnNo}_${assetMarket(g).next++}`;
+  g.pending = obj;
+  return g.pending;
+}
 function clearPending(g){
-  if(!g) return;
-  if(g.over){ g.pending = null; return; }
-  /* 任何未结束对局绝不允许携带负现金或未处理强平缺口进入下一环节。 */
+  if(!g) return true;
+  if(g.over){ g.pending = null; return true; }
+  /* 任何未结束对局绝不允许携带负现金、未处理强平缺口或未选择必选灾害进入下一环节。 */
   g.players.forEach(pl=>{
     if(pl && !pl.out && pl.cash < 0){
       const owe = Math.round(-pl.cash);
@@ -2395,9 +2597,13 @@ function clearPending(g){
   });
   if(hasPendingDebts(g)){
     activatePendingDebt(g);
-    return;
+    return false;
+  }
+  if(hasUnresolvedDisaster(g, g.pending)){
+    return false;
   }
   g.pending = null;
+  return true;
 }
 
 /* ------------------------------ 抽卡 ------------------------------ */
@@ -2446,6 +2652,7 @@ function endTurn(g){
   g.lastCrisis = lifeComplete(g, p) ? null : tickEnergy(g, p);          /* 自然恢复 − 持有维护；归零则触发健康危机 */
   if(!lifeComplete(g, p)) checkBankruptcy(g, p);
   if(g.over) return null;
+  p.pausedThisTurn = false;
   if(!p.out && lifeComplete(g, p)){
     p.finished = true;
     p.finishRound = g.round;
@@ -2503,13 +2710,20 @@ function liquidate(g,p,key,idx,assetId){
   bump(p,'liquidations');bump(p,'liquidatedValue',info.value);
   const detail=info.plan?`，偿还项目融资 ${money(info.plan.debt)}、费用 ${money(info.plan.fee)}`:'';
   milestone(g,p,`第 ${g.round} 轮急售「${info.nm}」${detail}，净回款 ${money(info.value)}`,'bad');
-  log(g,`${p.name} 急售 ${info.nm}，按参考估值 ${Math.round(SELL_RATE*100)}% 成交${detail}，净回款 ${money(info.value)}`,'info',p.name);
+  log(g,`${p.name} 急售 ${info.nm}，按参考估值 ${Math.round(SELL_RATE*100)}% 成交${detail}，净回款 ${money(info.value)}`,'info',p.name,{pid:p.id,scope:'private'});
   return {ok:true,value:info.value};
 }
 /* 主动宣告破产：银行半价收购全部可变现资产抵债，玩家退出游戏 */
 function declareBankruptcy(g, p){
-  if(g.over) return { ok:false, msg:'本局已结束。' };
-  if(p.out) return { ok:false, msg:'该玩家已经出局。' };
+  if(!g || g.over) return { ok:false, msg:'本局已结束，当前为只读状态。' };
+  if(!p || p.out) return { ok:false, msg:'该玩家已经出局。' };
+  const hasOwnDebt = !!(pendingDebtFor(g, p.id) || (g.pending && g.pending.p === p.id && ['deficit','doodad','ftEvent'].includes(g.pending.type)));
+  if((p.finished || lifeComplete(g, p)) && !hasOwnDebt){
+    return { ok:false, msg:'已完成终龄结算且无未偿缺口，不能再宣告破产。' };
+  }
+  if(hasPendingDebts(g) && !pendingDebtFor(g, p.id)){
+    return { ok:false, msg:'请先处理当前待补款玩家的资金缺口。' };
+  }
   const debtId = g.pending && g.pending.p === p.id ? g.pending.debtId : null;
   bankLiquidate(g, p);
   p.cash = Math.max(0, p.cash);
@@ -2518,10 +2732,14 @@ function declareBankruptcy(g, p){
   bump(p, 'bankrupts');
   p.creditBanUntil = numOr(g.round) + numOrDef((window.CREDIT || {}).banTurns, 10);
   milestone(g, p, `第 ${g.round} 轮现金不足以偿付到期债务，宣告破产（银行半价清算全部可变现资产抵债）`, 'bad');
-  log(g, `${p.name} 无力偿付到期债务，宣告破产退出游戏`, 'bad', p.name);
-  checkLastStanding(g);
+  log(g, `${p.name} 无力偿付到期债务，宣告破产退出游戏`, 'bad', p.name, {pid:p.id,scope:'public'});
   if(debtId) resolveCashDebt(g, debtId);
-  else if(hasPendingDebts(g)) activatePendingDebt(g);
+  else {
+    g.pending = sanitizePendingForOutPlayer(g, g.pending);
+    if(hasPendingDebts(g)) activatePendingDebt(g);
+    else checkLastStanding(g);
+  }
+  if(g.over){ g.pending = null; g.pendingDebts = []; }
   return { ok:true };
 }
 
@@ -2532,7 +2750,7 @@ function payDeficit(g, p, amount){
   const r = payCash(p, amount);
   if(!r.ok) return { ok:false, shortfall:r.shortfall };
   bump(p, 'deficitMonths'); bump(p, 'deficitTotal', r.paid);
-  log(g, `${p.name} 动用储蓄补上年度收支缺口 ${money(r.paid)}`, 'bad', p.name);
+  log(g, `${p.name} 动用储蓄补上年度收支缺口 ${money(r.paid)}`, 'bad', p.name, {pid:p.id,scope:'private'});
   return { ok:true, paid:r.paid };
 }
 
@@ -2545,8 +2763,10 @@ function surrender(g, p){
   p.out = true;
   p.outReason = '主动认输';
   milestone(g, p, `第 ${g.round} 轮主动认输退出本局（资产与负债完整保留，按净资产计入排名）`, 'bad');
-  log(g, `${p.name} 主动认输，退出本局`, 'bad', p.name);
+  log(g, `${p.name} 主动认输，退出本局`, 'bad', p.name, {pid:p.id,scope:'public'});
+  g.pending = sanitizePendingForOutPlayer(g, g.pending);
   checkLastStanding(g);
+  if(g.over){ g.pending = null; g.pendingDebts = []; }
   return { ok:true };
 }
 
@@ -2621,7 +2841,7 @@ function checkBankruptcy(g, p){
 function bankLiquidate(g, p){
   let proceeds = 0;
   /* 银行按半价收购全部可变现资产（房产 / 企业 / 土地此前漏掉，会凭空消失且不计价） */
-  p.assets.stocks.forEach(s=>{ proceeds += appraiseAsset(g,'stocks',s).value*BANK_RATE; log(g,`银行以半价收购 ${p.name} 的 ${s.symbol} 股票 ${s.shares} 股`, 'bad', p.name); });
+  p.assets.stocks.forEach(s=>{ proceeds += appraiseAsset(g,'stocks',s).value*BANK_RATE; log(g,`银行以半价收购 ${p.name} 的 ${s.symbol} 股票 ${s.shares} 股`, 'bad', p.name, {pid:p.id,scope:'private'}); });
   p.assets.collectibles.forEach(c=>{ proceeds += appraiseAsset(g,'collectibles',c).value*BANK_RATE; });
   p.assets.savings.forEach(c=>{ proceeds += appraiseAsset(g,'savings',c).value; });
   p.assets.funds.forEach(c=>{ proceeds += appraiseAsset(g,'funds',c).value; });
@@ -2629,11 +2849,11 @@ function bankLiquidate(g, p){
     const whole=Math.round(propertyValue(g,r)/Math.max(holdingShare(r),1e-9)*BANK_RATE);
     const plan=propertySettlement(g,r,whole);proceeds+=plan.proceeds;
     recordPropertySale(g,p,r,plan,whole,'破产清算');
-    log(g,`银行按参考估值半价清算 ${p.name} 的房产「${r.nm}」，扣除融资 ${money(plan.debt)} 与费用 ${money(plan.fee)} 后净回款 ${money(plan.proceeds)}`,'bad',p.name);
+    log(g,`银行按参考估值半价清算 ${p.name} 的房产「${r.nm}」，扣除融资 ${money(plan.debt)} 与费用 ${money(plan.fee)} 后净回款 ${money(plan.proceeds)}`,'bad',p.name,{pid:p.id,scope:'private'});
   });
-  p.assets.business.forEach(b=>{ proceeds += appraiseAsset(g,'business',b).value*BANK_RATE; log(g,`银行以半价收购 ${p.name} 的企业「${b.nm}」`, 'bad', p.name); });
-  p.assets.lands.forEach(l=>{ proceeds += appraiseAsset(g,'lands',l).value*BANK_RATE; log(g,`银行以半价收购 ${p.name} 的土地「${l.nm}」`, 'bad', p.name); });
-  p.options.forEach(o=>log(g, `${p.name} 的期权作废`, 'bad', p.name));
+  p.assets.business.forEach(b=>{ proceeds += appraiseAsset(g,'business',b).value*BANK_RATE; log(g,`银行以半价收购 ${p.name} 的企业「${b.nm}」`, 'bad', p.name, {pid:p.id,scope:'private'}); });
+  p.assets.lands.forEach(l=>{ proceeds += appraiseAsset(g,'lands',l).value*BANK_RATE; log(g,`银行以半价收购 ${p.name} 的土地「${l.nm}」`, 'bad', p.name, {pid:p.id,scope:'private'}); });
+  p.options.forEach(o=>log(g, `${p.name} 的期权作废`, 'bad', p.name, {pid:p.id,scope:'private'}));
   p.assets.stocks=[]; p.assets.collectibles=[]; p.assets.savings=[]; p.assets.funds=[];
   p.assets.realEstate=[]; p.assets.business=[]; p.assets.lands=[]; p.options=[];
   p.shorts=[];
@@ -2654,18 +2874,20 @@ function checkLastStanding(g){
   const alive = alivePlayers(g);
   /* 全员破产出局：本局无人获胜，直接结束（否则会在没有存活玩家的情况下无限空转） */
   if(alive.length === 0){
-    g.over = true; g.winner = null;
+    g.over = true; g.winner = null; g.pending = null; g.pendingDebts = [];
     if(isSolo(g)){
       /* 单人出局 = 这一生没能走下去。结算必须照常产出 ——
          这正是单人模式最需要复盘的一条路径（钱是怎么断的）。 */
       const r = buildSoloResult(g);
-      log(g, `🏁 人生提前结束 · 评级 ${r.grade}（${r.label}）—— ${r.reason}`, 'bad', g.players[0].name);
+      log(g, `🏁 人生提前结束 · 评级 ${r.grade}（${r.label}）—— ${r.reason}`, 'bad', g.players[0].name, {pid:0,scope:'public'});
       return;
     }
     g.winReason = '全部玩家均已破产出局，本局无人获胜';
-    log(g, '🏁 全部玩家均已破产出局，本局结束', 'sys');
+    log(g, '🏁 全部玩家均已破产出局，本局结束', 'sys', '', {scope:'public'});
     return;
   }
+  /* 仍有存活玩家存在未结清欠款（如同时强平）时，绝不能提前判胜。 */
+  if(hasPendingDebts(g)) return;
   if(alive.length === 1 && g.players.length > 1 && g.rule === '202'){
     win(g, alive[0], '通过买断与破产机制成为最后的存活者');
   }
@@ -2807,6 +3029,7 @@ window.Engine = {
   movePlayer, resolveSpace, paydayNoticeOf, clearPending, setPending, drawDeal, drawMarket, drawCard,
   log, optionActive, expireOptions, checkBankruptcy, settleNegativeCash, checkLastStanding, win, ftMonthlyIncome: ftMonthly,
   canonicalSymbol, symbolInfo, pendingDebts, hasPendingDebts, pendingDebtFor, queueCashDebt, activatePendingDebt, resolveCashDebt, migrateNegativeCash, actionBlockReason,
+  isPaused, isLandRealEstate, matchDisasterAsset, disasterPlan, hasUnresolvedDisaster, sanitizePendingForOutPlayer,
   RING_LEN, ASSET_KEYS, liquidatableValue, applyPortfolio, deckLeft,
   /* 现金不变式：现金永不为负 */
   SELL_RATE, BANK_RATE, assetLabel, payCash, sellableAssets, sellValue, liquidate, declareBankruptcy,

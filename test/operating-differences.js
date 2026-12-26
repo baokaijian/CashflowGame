@@ -41,9 +41,9 @@ test('每类企业到长期残值下限后不再机械归零，实际报价仍�
     assert.equal(E.appraiseAsset(g,'business',x).decay,c.OPERATIONS.profiles[id].floor);
   }
   const x={nm:'设备',opProfile:'equipment',cost:100000,cf:100,heldYears:200};p.assets.business=[x];
-  A.marketImpact(g,{kind:'business',rate:.01,nm:'折价收购'});
+  const mBiz={kind:'business',rate:.01,nm:'折价收购'};E.setPending(g,{type:'market',card:mBiz});g.pending.impact=A.marketImpact(g,mBiz);
   assert.equal(E.appraiseAsset(g,'business',x).value,1000);
-  assert(A.marketSell(g,A.marketOptions(g,{kind:'business',rate:.01})[0]).ok);
+  assert(A.marketSell(g,A.marketOptions(g,mBiz,g.pending.impact)[0]).ok);E.clearPending(g);
 });
 test('折旧只由真实年度推进，回合和读取不重复计提',()=>{
   const g=game(),p=g.players[0];assert(A.buyDeal(g,c.DECK_BIG.find(x=>x.id==='bg8')).ok);
@@ -104,7 +104,8 @@ test('旧档不补收管理费，不改现金、份额、原现金流，识别�
 test('机构份额出售只收本人权益，挂牌买回保留经营属性，原服务合同随退出结束',()=>{
   const g=game(),p=g.players[0];A.buyDealWithOrg(g,card,'operator');const x=p.assets.realEstate[0],price=1500000;
   const cash=p.cash,plan=E.propertySettlement(g,x,price);
-  assert(A.marketSell(g,A.marketOptions(g,{kind:'realestate',prop:card.nm,price})[0]).ok);
+  const mRe={kind:'realestate',prop:card.nm,price};E.setPending(g,{type:'market',card:mRe});g.pending.impact=A.marketImpact(g,mRe);
+  assert(A.marketSell(g,A.marketOptions(g,mRe,g.pending.impact)[0]).ok);E.clearPending(g);
   assert.equal(p.cash-cash,plan.proceeds);assert.equal(p.assets.realEstate.length,0);
   g.turnNo++;E.setPending(g,{type:'opportunity202'});const listing=E.propertyListings(g)[0];
   assert(A.buyPropertyListing(g,listing.listingId,listing).ok);const y=p.assets.realEstate[0];

@@ -270,6 +270,14 @@ sec('⑥ 单人 50 年长局回归');
           if (r2.ok) seen.buy++;
           else { seen.buyFail++; seen.passed++; }
         }
+        if (P.market && P.market.kind === 'disaster') {
+          if (!P.impact) P.impact = A.marketImpact(g, P.market);
+          while (!A.canCompleteMarket(g, P).ok) {
+            const opts = A.marketOptions(g, P.market, P.impact);
+            if (!opts.length) break;
+            A.marketSell(g, opts[0]);
+          }
+        }
         if (g.pending) E.clearPending(g);
         return true;
       }
@@ -289,7 +297,17 @@ sec('⑥ 单人 50 年长局回归');
         E.clearPending(g); return true;
       }
       case 'baby': A.addBaby(g); E.clearPending(g); return true;
-      case 'market': seen.market++; E.clearPending(g); return true;
+      case 'market':
+        seen.market++;
+        if (P.card && P.card.kind === 'disaster') {
+          if (!P.impact) P.impact = A.marketImpact(g, P.card);
+          while (!A.canCompleteMarket(g, P).ok) {
+            const opts = A.marketOptions(g, P.card, P.impact);
+            if (!opts.length) break;
+            A.marketSell(g, opts[0]);
+          }
+        }
+        E.clearPending(g); return true;
       default: E.clearPending(g); return true;
     }
   }

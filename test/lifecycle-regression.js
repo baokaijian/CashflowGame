@@ -23,31 +23,67 @@ const cashOk = p => finite(p.cash) && p.cash >= -0.001;
 let seed = 20260919;
 const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
 
-/* 处理一张卡片，严格执行与界面相同的必选事项、限次与缺口规则。 */
+/* 处理一张卡片，严格执行与界面相同的必选事项、限次与缺口规则；清除待办前断言所有必要决定已完成。 */
+function fundTarget(g, target, amount) {
+  if (target.cash >= amount) return true;
+  const fill = E.loanFillPlan(g, target, amount - target.cash);
+  if (fill.suggested > 0) A.takeLoan(g, fill.suggested, target.id);
+  for (const item of E.sellableAssets(target, g).sort((a, b) => a.value - b.value)) {
+    if (target.cash >= amount) break;
+    if (item.value > 0) E.liquidate(g, target, item.key, item.i, item.assetId);
+  }
+  return target.cash >= amount;
+}
+function finishPending(g, seen) {
+  const P = g.pending;
+  if (!P) return true;
+  if (g.over) { seen.cancelledEnd++; E.clearPending(g); return true; }
+  const owner = g.players[P.p];
+  if (owner && owner.out && P.type !== 'market' && !(P.type === 'deficit' && P.debtId)) {
+    seen.cancelledEnd++;
+    g.pending = E.sanitizePendingForOutPlayer(g, P);
+    return true;
+  }
+  if ((P.type === 'opportunity' || P.type === 'opportunity202')) {
+    if (!P.flow || !P.flow.decision || (P.market && !P.flow.marketDone)) {
+      seen.unresolvedClear++;
+      return false;
+    }
+  }
+  if (P.type === 'market' || (P.type === 'opportunity202' && P.market)) {
+    if (!A.canCompleteMarket(g, P).ok) {
+      seen.unresolvedClear++;
+      return false;
+    }
+  }
+  return E.clearPending(g);
+}
 function handleCard(g, p, P, seen) {
   if (E.hasPendingDebts(g) && !(P && P.debtId)) {
     E.activatePendingDebt(g);
     P = g.pending;
   }
+  if (!P) return true;
   switch (P.type) {
     case 'deficit': {
       seen.deficit++;
       const target = g.players[P.p];
       if (P.debtId) {
-        if (target.cash < P.amount) {
-          const fill = E.loanFillPlan(g, target, P.amount - target.cash);
-          if (fill.suggested > 0) A.takeLoan(g, fill.suggested, target.id);
-          for (const item of E.sellableAssets(target, g).sort((a, b) => a.value - b.value)) {
-            if (target.cash >= P.amount) break;
-            if (item.value > 0) E.liquidate(g, target, item.key, item.i, item.assetId);
-          }
-        }
+        fundTarget(g, target, P.amount);
         const r = A.payCashDebt(g, P.debtId);
-        if (!r.ok) E.declareBankruptcy(g, target);
+        if (!r.ok) {
+          E.declareBankruptcy(g, target);
+          seen.cancelledEnd++;
+        }
         return true;
       }
+      fundTarget(g, p, P.amount);
       const r = A.payDeficit(g, P.amount);
-      if (!r.ok) { E.declareBankruptcy(g, p); E.clearPending(g); return true; }
+      if (!r.ok) {
+        E.declareBankruptcy(g, p);
+        seen.cancelledEnd++;
+        return true;
+      }
       /* 缺口补上后要回到落格事件继续结算 —— 与界面 showDeficit 的行为一致 */
       const landed = P.landed;
       E.clearPending(g);
@@ -56,54 +92,61 @@ function handleCard(g, p, P, seen) {
     }
     case 'opportunity':
     case 'opportunity202': {
-      /* 真实的入口是 chooseDeck（先付研究精力，才看得到项目）——
-         必须走这一步，否则「买入消耗精力」这条路径在长局里根本没被覆盖。 */
-      let deal = P.deal;
-      if (!deal) {
-        const decks = P.choices || (g.rule === '202' ? ['capgain','cashflow'] : ['small','big']);
-        const deck = decks[Math.floor(rnd() * decks.length)];
-        const r = A.chooseDeck(g, deck);
-        if (r && r.ok) deal = r.card; else seen.buyFail++;
-      }
-      if (deal && p.cash > 8000 && p.energy > 45 && rnd() < 0.5) {
-        const r2 = A.buyDeal(g, deal, { qty: deal.min || 1 });
-        if (r2.ok) seen.buy++; else seen.buyFail++;
-      } else if (P.flow && !P.flow.decision) {
-        A.decideOpportunity(g, 'skipped');
-      }
-      if (P.market && !P.impact) {
-        P.impact = A.marketImpact(g, P.market);
-        if (E.hasPendingDebts(g)) { E.activatePendingDebt(g); return true; }
-      }
-      if (P.market && P.market.kind === 'disaster') {
-        const opts = A.marketOptions(g, P.market, P.impact);
-        for (const opt of opts) {
-          if (A.canCompleteMarket(g, P).ok) break;
-          A.marketSell(g, opt);
+      const flow = A.opportunityState(g);
+      if (!flow.decision) {
+        let deal = P.deal;
+        if (!deal) {
+          const decks = P.choices || (g.rule === '202' ? ['capgain','cashflow'] : ['small','big']);
+          const deck = decks[Math.floor(rnd() * decks.length)];
+          const r = A.chooseDeck(g, deck);
+          if (r && r.ok) deal = r.card; else seen.buyFail++;
         }
+        let bought = false;
+        if (deal && p.cash > 8000 && p.energy > 45 && rnd() < 0.5) {
+          const r2 = A.buyDeal(g, deal, { qty: deal.min || 1 });
+          if (r2.ok) { seen.buy++; bought = true; } else seen.buyFail++;
+        }
+        if (!bought && !flow.decision) A.decideOpportunity(g, 'skipped');
       }
-      if (P.market && !A.canCompleteMarket(g, P).ok) return true;
-      if (g.pending) E.clearPending(g);
-      return true;
+      if (P.market && !flow.marketDone) {
+        if (!P.impact) {
+          P.impact = A.marketImpact(g, P.market);
+          if (E.hasPendingDebts(g)) { E.activatePendingDebt(g); return true; }
+        }
+        if (P.market.kind === 'disaster') {
+          let dGuard = 0;
+          while (!A.canCompleteMarket(g, P).ok && dGuard++ < 12) {
+            const opts = A.marketOptions(g, P.market, P.impact);
+            if (!opts.length) break;
+            A.marketSell(g, opts[0]);
+          }
+        }
+        if (!A.canCompleteMarket(g, P).ok) return true;
+        flow.marketDone = true;
+      }
+      return finishPending(g, seen);
     }
-    case 'charity': A.doCharity(g, rnd() < 0.4); if (g.pending) E.clearPending(g); return true;
+    case 'charity': A.doCharity(g, rnd() < 0.4); return finishPending(g, seen);
     case 'rest':
       if (p.energy < 40 && p.cash > 5000) A.vacation(g);
-      E.clearPending(g); return true;
+      return finishPending(g, seen);
     case 'downsized': {
       seen.downsized++;
       A.doDownsized(g, P.amount);      /* 真正进入失业求职期 */
-      E.clearPending(g);               /* ⚠️ 必须无条件清掉：漏清会让同一张卡被反复处理，计数翻几十倍 */
-      return true;
+      return finishPending(g, seen);
     }
     case 'doodad': {
       seen.doodad++;
+      fundTarget(g, p, P.cost.cost);
       const r = A.payDoodad(g, P.card, P.cost);
-      if (!r.ok) E.declareBankruptcy(g, p);   /* 付不出且无资产可变现 → 破产，不留负现金 */
-      E.clearPending(g);
-      return true;
+      if (!r.ok) {
+        E.declareBankruptcy(g, p);
+        seen.cancelledEnd++;
+        return true;
+      }
+      return finishPending(g, seen);
     }
-    case 'baby': A.addBaby(g); E.clearPending(g); return true;
+    case 'baby': A.addBaby(g); return finishPending(g, seen);
     case 'market': {
       seen.market++;
       if (!P.impact) {
@@ -111,29 +154,54 @@ function handleCard(g, p, P, seen) {
         if (E.hasPendingDebts(g)) { E.activatePendingDebt(g); return true; }
       }
       if (P.card && P.card.kind === 'disaster') {
-        const opts = A.marketOptions(g, P.card, P.impact);
-        for (const opt of opts) {
-          if (A.canCompleteMarket(g, P).ok) break;
-          A.marketSell(g, opt);
+        let dGuard = 0;
+        while (!A.canCompleteMarket(g, P).ok && dGuard++ < 12) {
+          const opts = A.marketOptions(g, P.card, P.impact);
+          if (!opts.length) break;
+          A.marketSell(g, opts[0]);
         }
       }
       if (!A.canCompleteMarket(g, P).ok) return true;
-      E.clearPending(g); return true;
+      P._completed = true;
+      return finishPending(g, seen);
     }
-    default: E.clearPending(g); return true;
+    case 'business': return finishPending(g, seen);
+    case 'dream':
+      if (!p.dreamOwned && P.dream && P.dream.id === p.dreamIdx && p.cash >= P.dream.cost) A.buyDream(g);
+      return finishPending(g, seen);
+    case 'ftEvent': {
+      fundTarget(g, p, P.amount);
+      const r = A.ftEvent(g, P.key, P.amount);
+      if (!r.ok) { E.declareBankruptcy(g, p); seen.cancelledEnd++; return true; }
+      return finishPending(g, seen);
+    }
+    default: return finishPending(g, seen);
   }
 }
 
 function playOne(rule, count, cap) {
   const names = ['甲','乙','丙','丁','戊','己'].slice(0, count);
-  const g = E.newGame({ rule, mode: 'age', count, names, seed:20260926+Number(rule)+count });
+  const gameSeed = 20260926 + Number(rule) + count;
+  const g = E.newGame({ rule, mode: 'age', count, names, seed: gameSeed });
   let turns = 0, negCash = 0, nanSeen = 0, stuck = 0, energyNeg = 0, rehire = 0;
-  const seen = { jobless: 0, crisis: 0, deficit: 0, buy: 0, buyFail: 0, downsized: 0, doodad: 0, market: 0 };
+  let stuckInfo = null;
+  const seen = { jobless: 0, crisis: 0, deficit: 0, buy: 0, buyFail: 0, downsized: 0, doodad: 0, market: 0, unresolvedClear: 0, cancelledEnd: 0 };
 
   while (!g.over && turns < cap) {
     turns++;
     const p = E.current(g);
-    if (!p || p.out) { E.nextPlayer(g); continue; }
+    if (!p || p.out) {
+      if (g.pending || E.hasPendingDebts(g)) {
+        let gOut = 0;
+        while (g.pending && gOut++ < 60) handleCard(g, p, g.pending, seen);
+        if (g.pending) {
+          stuck++; stuckInfo = { seed: gameSeed, round: g.round, player: p ? p.name : 'none', pendingType: g.pending.type };
+          break;
+        }
+      }
+      E.nextPlayer(g);
+      continue;
+    }
 
     const f = E.finance(p);
     if (!finite(p.cash) || !finite(p.energy) || !finite(f.cashflow)
@@ -143,30 +211,39 @@ function playOne(rule, count, cap) {
 
     let guard = 0;
     while (g.pending && guard++ < 60) handleCard(g, p, g.pending, seen);
-    if (g.pending) { stuck++; E.clearPending(g); }
+    if (g.pending) {
+      stuck++; stuckInfo = { seed: gameSeed, round: g.round, player: p.name, pendingType: g.pending.type };
+      break;
+    }
+    if (g.over) break;
 
     /* 失业期间主动求职（这是失业机制唯一的出口，必须被走到） */
-    if (E.isJobless(p) && p.energy >= (window.UNEMPLOYMENT.huntEnergy || 12)) {
+    if (!p.out && !p.pausedThisTurn && E.isJobless(p) && p.energy >= (window.UNEMPLOYMENT.huntEnergy || 12)) {
       seen.jobless++;
       const wasJobless = E.isJobless(p);
       const r = A.huntJob(g);
       if (r.ok && r.done && wasJobless) rehire++;
     }
 
-    if (!p.pausedThisTurn) {
+    if (!p.out && !p.pausedThisTurn && !E.lifeComplete(g, p)) {
       const n = E.diceCount(g, p);
       const dice = E.rollDice(g, n);
       const landed = E.movePlayer(g, p, dice.reduce((a, b) => a + b, 0));
       E.resolveSpace(g, p, landed);
       let g2 = 0;
       while (g.pending && g2++ < 60) handleCard(g, p, g.pending, seen);
+      if (g.pending) {
+        stuck++; stuckInfo = { seed: gameSeed, round: g.round, player: p.name, pendingType: g.pending.type };
+        break;
+      }
     }
+    if (g.over) break;
 
     E.endTurn(g);
     if (g.lastCrisis) seen.crisis++;
   }
 
-  return { g, turns, negCash, nanSeen, stuck, energyNeg, rehire, seen };
+  return { g, turns, negCash, nanSeen, stuck, stuckInfo, energyNeg, rehire, seen };
 }
 
 [['101', 4, 1500], ['101', 6, 1500], ['202', 4, 1500], ['202', 6, 1500]].forEach(([rule, cnt, cap], i) => {
@@ -174,7 +251,8 @@ function playOne(rule, count, cap) {
   sec(`第 ${i + 1} 局：规则 ${rule} · ${cnt} 人 · 实际 ${r.turns} 个回合`);
   ok(r.negCash === 0, `现金从未为负（违规 ${r.negCash} 次）`);
   ok(r.nanSeen === 0, `数值从未出现 NaN / Infinity（违规 ${r.nanSeen} 次）`);
-  ok(r.stuck === 0, `卡片从未卡死（卡住 ${r.stuck} 次）`);
+  ok(r.stuck === 0, `卡片从未卡死（卡住 ${r.stuck} 次${r.stuckInfo ? '：' + JSON.stringify(r.stuckInfo) : ''}）`);
+  ok(r.seen.unresolvedClear === 0, `未决待办清除次数 = 0（实测 ${r.seen.unresolvedClear} 次；因出局/终局取消个人事项 ${r.seen.cancelledEnd} 次）`);
   ok(r.energyNeg === 0, `精力从未跌破 0（${r.energyNeg} 次）`);
   ok(r.turns < cap, `未触发安全阀 ${cap}（实际 ${r.turns}）`);
   OUT.push(`   · 事件：失业 ${r.seen.downsized} · 求职 ${r.seen.jobless}（成功复职 ${r.rehire}）`

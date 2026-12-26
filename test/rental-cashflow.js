@@ -6,6 +6,7 @@ const E=c.Engine,A=c.Act;let n=0;function test(label,fn){fn();n++;console.log('�
 function game(count=1){const g=E.newGame({rule:'202',mode:count===1?'solo':'age',count,seed:42});g.players.forEach(p=>{for(const k of Object.keys(p.assets))p.assets[k]=[];p.cash=10000000;p.energy=100;});return g;}
 function property(g,p=g.players[0],share=1,propertyId){const re={nm:'租金回归房',cost:200000*share,dp:100000*share,projectDebt:100000*share,financingRate:.006,rent:1000*share,cf:400*share,share};p.assets.realEstate.push(re);E.registerProperty(g,p,re,propertyId);return re;}
 const shock=(g,pct)=>A.marketImpact(g,{kind:'rentDelta',pct});
+function sellRe(g,nm,price){const card={kind:'realestate',prop:nm,price};E.setPending(g,{type:'market',card});g.pending.impact=A.marketImpact(g,card);const r=A.marketSell(g,A.marketOptions(g,card,g.pending.impact)[0]);E.clearPending(g);return r;}
 test('上涨20%只改变毛租金，项目融资及利率不变',()=>{
  const g=game(),r=property(g),cash=g.players[0].cash;shock(g,.2);
  assert.equal(r.rent,1200);assert.equal(r.cf,600);assert.equal(r.projectDebt,100000);assert.equal(r.financingRate,.006);assert.equal(g.players[0].cash,cash);
@@ -30,12 +31,12 @@ test('同一实体多持有人只调整一次毛租金，分别扣本人融资',
 });
 test('出售一部分后的挂牌份额与留存份额经历同一租金行情',()=>{
  const g=game(2),p=g.players[0],a=property(g,p,.5),b=property(g,g.players[1],.5,a.propertyId);
- assert(A.marketSell(g,A.marketOptions(g,{kind:'realestate',prop:a.nm,price:220000})[0]).ok);
+ assert(sellRe(g,a.nm,220000).ok);
  g.turnNo++;shock(g,.2);const plan=E.propertyListings(g)[0];assert.equal(plan.rent,600);assert.equal(b.rent,600);
  E.setPending(g,{type:'opportunity202'});assert(A.buyPropertyListing(g,plan.listingId,plan).ok);assert.equal(p.assets.realEstate[0].rent,600);
 });
 test('全部出售后空置实体连续行情累乘，买回预览与执行一致',()=>{
- const g=game(),p=g.players[0],r=property(g);assert(A.marketSell(g,A.marketOptions(g,{kind:'realestate',prop:r.nm,price:220000})[0]).ok);
+ const g=game(),p=g.players[0],r=property(g);assert(sellRe(g,r.nm,220000).ok);
  g.turnNo++;shock(g,.2);shock(g,-.2);const plan=E.propertyListings(g)[0];assert.equal(plan.rent,960);
  E.setPending(g,{type:'opportunity202'});assert(A.buyPropertyListing(g,plan.listingId,plan).ok);assert.equal(p.assets.realEstate[0].cf,plan.cf);
 });
@@ -43,7 +44,7 @@ test('法拍房及小地块买入、行情、卖出、买回始终零租金零�
  for(const id of ['cg14','cg15']){
   const g=game(),p=g.players[0],card=c.DECK_CAPGAIN.find(x=>x.id===id);assert.equal(card.rent,0);assert(A.buyDeal(g,card).ok);
   let r=p.assets.realEstate[0];shock(g,.3);assert.equal(r.rent,0);assert.equal(r.cf,0);
-  assert(A.marketSell(g,A.marketOptions(g,{kind:'realestate',prop:r.nm,price:card.cost*1.2})[0]).ok);
+  assert(sellRe(g,r.nm,card.cost*1.2).ok);
   g.turnNo++;shock(g,.3);const plan=E.propertyListings(g)[0];assert(plan.capital);assert.equal(plan.rent,0);assert.equal(plan.cf,0);
   E.setPending(g,{type:'opportunity202'});assert(A.buyPropertyListing(g,plan.listingId,plan).ok);r=p.assets.realEstate[0];assert(r.capital);assert.equal(r.cf,0);
  }

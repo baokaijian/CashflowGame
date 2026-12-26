@@ -14,7 +14,8 @@ function property(g,p=g.players[0],share=1,id){
   const r={nm:'回归商铺',cost:1000000*share,dp:300000*share,cf:1000*share,rent:3870*share,share,heldYears:4};
   p.assets.realEstate.push(r);E.stampAsset(g,r);E.registerProperty(g,p,r,id);return r;
 }
-function sell(g,price=1200000){const card={kind:'realestate',prop:'回归商铺',price};A.marketImpact(g,card);const o=A.marketOptions(g,card)[0];assert(A.marketSell(g,o).ok);return o;}
+function openMkt(g,card){E.setPending(g,{type:'market',card});g.pending.impact=A.marketImpact(g,card);return g.pending.impact;}
+function sell(g,price=1200000){const card={kind:'realestate',prop:'回归商铺',price};openMkt(g,card);const o=A.marketOptions(g,card,g.pending.impact)[0];assert(A.marketSell(g,o).ok);E.clearPending(g);return o;}
 function nextOpportunity(g){g.turnNo++;E.setPending(g,{type:'opportunity202'});}
 let n=0;function test(name,fn){fn();n++;console.log('✅ '+name);}
 test('同股不同成本、不同玩家的估值和抵押均使用最新行情',()=>{
@@ -27,7 +28,8 @@ test('同股不同成本、不同玩家的估值和抵押均使用最新行情',
   const card={kind:'stock',symbol:'ABC',price:5,min:100,max:1000};
   assert.equal(A.dealCost(g,card,100),2000);const before=p.cash;assert(A.buyDeal(g,card,{qty:100}).ok);
   assert.equal(before-p.cash,2000);assert.equal(E.appraiseAll(g,p).value,4000);
-  const opt=A.marketOptions(g,{kind:'stock',symbol:'ABC',price:20})[0];
+  const mStock={kind:'stock',symbol:'ABC',price:20};openMkt(g,mStock);
+  const opt=A.marketOptions(g,mStock,g.pending.impact)[0];
   assert(A.marketSell(g,{...opt,qty:150}).ok);assert.equal(p.stats.marketProceeds,3000);
   assert.equal(E.appraiseAll(g,p).value,1000);
 });
@@ -82,8 +84,9 @@ test('现金不足、精力不足、报价过期或不在机会中时，买回�
 });
 test('多方共有同一实体，各自出售和买回只处理各自份额',()=>{
   const g=game(2),[p,q]=g.players,r=property(g,p,.3);property(g,q,.7,r.propertyId);
-  const opts=A.marketOptions(g,{kind:'realestate',prop:'回归商铺',price:1200000});
-  for(const opt of opts) assert(A.marketSell(g,opt).ok);
+  const mShared={kind:'realestate',prop:'回归商铺',price:1200000};openMkt(g,mShared);
+  const opts=A.marketOptions(g,mShared,g.pending.impact);
+  for(const opt of opts) assert(A.marketSell(g,opt).ok);E.clearPending(g);
   nextOpportunity(g);const listings=E.propertyListings(g);assert.equal(listings.length,2);
   assert.equal(listings.reduce((s,x)=>s+x.cost,0),1200000);assert.equal(listings[0].propertyId,listings[1].propertyId);
   assert(A.buyPropertyListing(g,listings[0].listingId,listings[0]).ok);
@@ -105,8 +108,9 @@ test('急售按估值折价再还本，并保留房产挂牌记录',()=>{
 });
 test('收藏品筛选和旧下标移动不会卖错；多单位卖出统计记全款',()=>{
   const g=game(),p=g.players[0];p.assets.collectibles=[{nm:'无关',qty:1,cost:100},{nm:'金币',qty:10,cost:1000},{nm:'金币',qty:5,cost:1000}];
-  const opts=A.marketOptions(g,{kind:'collectible',prop:'金币',price:200});assert.equal(opts[0].ix,1);
-  assert(A.marketSell(g,opts[0]).ok);assert(A.marketSell(g,opts[1]).ok);assert(!A.marketSell(g,opts[0]).ok);
+  const mCol={kind:'collectible',prop:'金币',price:200};openMkt(g,mCol);
+  const opts=A.marketOptions(g,mCol,g.pending.impact);assert.equal(opts[0].ix,1);
+  assert(A.marketSell(g,opts[0]).ok);assert(A.marketSell(g,opts[1]).ok);assert(!A.marketSell(g,opts[0]).ok);E.clearPending(g);
   assert.equal(p.assets.collectibles[0].nm,'无关');assert.equal(p.stats.marketProceeds,3000);
 });
 test('协议转让融资随资产走，重新标记成本但不重复给买方加债',()=>{

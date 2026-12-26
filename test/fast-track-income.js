@@ -13,7 +13,7 @@ function property(g,p=g.players[0],share=1,contract){
  if(contract)r.orgContract=contract;p.assets.realEstate.push(r);E.registerProperty(g,p,r);return r;
 }
 function escape(g,p=g.players[0]){g.cur=p.id;const cash=p.cash,passive=E.finance(p).passive;assert(A.escapeRatRace(g).ok);assert.equal(p.cash-cash,passive*100);return passive;}
-function sell(g,card,p=g.players[0]){A.marketImpact(g,card);const opt=A.marketOptions(g,card).find(x=>x.pid===p.id);const r=A.marketSell(g,opt);assert(r.ok);return opt;}
+function sell(g,card,p=g.players[0]){E.setPending(g,{type:'market',card});g.pending.impact=A.marketImpact(g,card);const opt=A.marketOptions(g,card,g.pending.impact).find(x=>x.pid===p.id);const r=A.marketSell(g,opt);assert(r.ok);E.clearPending(g);return opt;}
 let n=0;function test(name,fn){fn();n++;console.log('✅ '+name);}
 test('101 / 202 出圈后卖掉唯一房产立即停止收益，下一分红日按实际缺口结算',()=>{
  for(const rule of ['101','202']){
@@ -77,7 +77,7 @@ test('市场卖出再买回同一房产只恢复一份当前融资下的净收�
 test('202 买断同时接收原资产和自由圈企业，收入各计一次且企业战绩不混入原资产',()=>{
  const g=game('202',2),[p,q]=g.players;property(g,p);property(g,q);q.assets.business=[{nm:'被买断实业',cost:10000,cf:200}];
  q.assets.ftBusiness=[{nm:'被买断自由圈企业',cost:20000,cf:300}];escape(g,p);escape(g,q);g.cur=p.id;
- const before=E.ftMonthly(p);assert(A.buyout(g,q.id).ok);
+ const before=E.ftMonthly(p);const quote=A.buyoutQuote(g,q.id);assert(quote.ok);assert(A.buyout(g,q.id,quote).ok);
  assert.equal(E.ftMonthly(p),before+100500);assert.equal(p.ftGain,300);assert(q.out);
 });
 test('旧档只迁移未来收入，保留现金、待付缺口、出圈奖励和历史记录，重复恢复不叠加',()=>{

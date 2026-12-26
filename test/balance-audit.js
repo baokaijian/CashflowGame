@@ -28,14 +28,16 @@ test('每张房产报价用真实购买与出售结算，融资仅扣一次',()=
   }
   const cash=p.cash;
   const m=(o.rule==='101'?c.DECK_MARKET_101:c.DECK_MARKET_202).find(x=>x.id===o.id);
-  const opt=A.marketImpact(g,m).options.find(x=>x.kind==='realestate');assert(opt);
+  E.setPending(g,{type:'market',card:m});g.pending.impact=A.marketImpact(g,m);
+  const opt=g.pending.impact.options.find(x=>x.kind==='realestate');assert(opt);
   assert(A.marketSell(g,opt).ok);assert.equal(p.cash-cash,m.price-(cost-down));assert(!A.marketSell(g,opt).ok);
  }
 });
 test('新报价共有商铺与物流园按本人份额结算',()=>{
  for(const id of ['m24','m26']){const g=game('202'),p=g.players[0],m=c.DECK_MARKET_202.find(x=>x.id===id),d=c.DECK_CASHFLOW.find(x=>x.id===m.sourceCard);
   assert(A.buyDealWithOrg(g,d).ok);const re=p.assets.realEstate.at(-1),plan=E.propertySettlement(g,re,m.price),cash=p.cash;
-  assert(A.marketSell(g,A.marketImpact(g,m).options[0]).ok);assert.equal(p.cash-cash,plan.proceeds);assert.equal(plan.price,Math.round(m.price*re.share));}
+  E.setPending(g,{type:'market',card:m});g.pending.impact=A.marketImpact(g,m);
+  assert(A.marketSell(g,g.pending.impact.options[0]).ok);assert.equal(p.cash-cash,plan.proceeds);assert.equal(plan.price,Math.round(m.price*re.share));}
 });
 test('旧档锁定报价保留，恢复不重写历史成交与现金',()=>{
  const g=game('202'),p=g.players[0],old={id:'m22',kind:'realestate',prop:'小区车位',price:236500};

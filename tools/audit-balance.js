@@ -1,14 +1,52 @@
 /* 第四批：真实开局、多职业、固定种子；只审计，不改价格。可用 --baseline <ref> 比较。 */
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),cp=require('node:child_process'),crypto=require('node:crypto');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm'),cp=require('node:child_process'),crypto=require('node:crypto');
 const ROOT=path.join(__dirname,'..');
+const CORE_FILES=['js/data-careers.js','js/data-board.js','js/data-cards-101.js','js/data-cards-202.js','js/engine.js','js/engine-actions.js'];
 function load(ref){
   const c=vm.createContext({console});c.window=c;
-  for(const f of ['data-careers','data-board','data-cards-101','data-cards-202','engine','engine-actions']){
-    const file='js/'+f+'.js';
+  for(const file of CORE_FILES){
     vm.runInContext(ref?cp.execFileSync('git',['show',ref+':'+file],{cwd:ROOT,encoding:'utf8'}):fs.readFileSync(path.join(ROOT,file),'utf8'),c);
   }
   return c;
+}
+function gitSha(ref){
+  try{
+    return cp.execFileSync('git',['rev-parse','--verify',ref+'^{commit}'],{cwd:ROOT,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+  }catch(e){
+    throw Error(`无效的基线提交引用：${ref}`);
+  }
+}
+function runBaselineInTemp(ref){
+  const commit=gitSha(ref);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'cashflow-baseline-'));
+  try{
+    fs.mkdirSync(path.join(tmp,'js'),{recursive:true});
+    fs.mkdirSync(path.join(tmp,'tools'),{recursive:true});
+    for(const file of [...CORE_FILES,'tools/audit-balance.js']){
+      let content;
+      try{ content=cp.execFileSync('git',['show',commit+':'+file],{cwd:ROOT,encoding:'utf8',stdio:['ignore','pipe','pipe']}); }
+      catch(e){ throw Error(`基线提交 ${ref}（${commit.slice(0,7)}）缺少必要文件：${file}`); }
+      fs.writeFileSync(path.join(tmp,file),content,'utf8');
+    }
+    const outFile=path.join(tmp,'baseline-out.json');
+    cp.execFileSync(process.execPath,[path.join(tmp,'tools/audit-balance.js'),'--out',outFile],{cwd:tmp,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+    const parsed=JSON.parse(fs.readFileSync(outFile,'utf8'));
+    const toolHash=crypto.createHash('sha256').update(fs.readFileSync(path.join(tmp,'tools/audit-balance.js'))).digest('hex');
+    const bCtx=load(commit);
+    return {
+      commit,
+      toolHash,
+      decks:{
+        market101:bCtx.DECK_MARKET_101.length,
+        market202:bCtx.DECK_MARKET_202.length,
+        offers:offers(bCtx).length
+      },
+      data:parsed
+    };
+  }finally{
+    fs.rmSync(tmp,{recursive:true,force:true});
+  }
 }
 function samples(c){
   const groups=new Map(c.CAREERS.map(x=>[x.name,[]]));
@@ -158,6 +196,38 @@ function offers(c){
   }));
 }
 const median=a=>a.length?[...a].sort((a,b)=>a-b)[Math.floor(a.length/2)]:null;
+const statsOf=a=>a.length?{count:a.length,median:median(a),min:Math.min(...a),max:Math.max(...a)}:{count:0,median:null,min:null,max:null};
+const LOW_INCOME_202=['公司文员','货运司机','汽修技师','小区保安'];
+function summarizeLowIncome202(rows){
+  return LOW_INCOME_202.map(career=>{
+    const sub=rows.filter(x=>x.rule==='202'&&x.career===career);
+    const invAges=sub.filter(x=>x.firstInvestAge!=null).map(x=>x.firstInvestAge);
+    const invTurns=sub.filter(x=>x.firstInvestTurn!=null).map(x=>x.firstInvestTurn);
+    const defAges=sub.filter(x=>x.firstDeficitAge!=null).map(x=>x.firstDeficitAge);
+    const defTurns=sub.filter(x=>x.firstDeficitTurn!=null).map(x=>x.firstDeficitTurn);
+    let deficitBeforeInvest=0,investBeforeDeficit=0,sameTurn=0,neither=0;
+    for(const r of sub){
+      const hi=r.firstInvestTurn!=null,hd=r.firstDeficitTurn!=null;
+      if(!hi&&!hd)neither++;
+      else if(hd&&!hi)deficitBeforeInvest++;
+      else if(hi&&!hd)investBeforeDeficit++;
+      else if(r.firstDeficitTurn<r.firstInvestTurn)deficitBeforeInvest++;
+      else if(r.firstInvestTurn<r.firstDeficitTurn)investBeforeDeficit++;
+      else sameTurn++;
+    }
+    return {
+      career,games:sub.length,
+      escapes:sub.filter(x=>x.escapeAge!=null).length,
+      bankrupt:sub.filter(x=>x.bankrupt).length,
+      survivedNoEscape:sub.filter(x=>x.escapeAge==null&&!x.bankrupt).length,
+      investedGames:invAges.length,neverInvested:sub.length-invAges.length,
+      firstInvestAge:statsOf(invAges),firstInvestTurn:statsOf(invTurns),
+      deficitGames:defAges.length,neverDeficit:sub.length-defAges.length,
+      firstDeficitAge:statsOf(defAges),firstDeficitTurn:statsOf(defTurns),
+      orderCounts:{deficitBeforeInvest,investBeforeDeficit,sameTurn,neither}
+    };
+  });
+}
 function summarize(rows){
   return ['101','202'].flatMap(rule=>['hold','realize'].map(policy=>{
     const r=rows.filter(x=>x.rule===rule&&x.policy===policy),escaped=r.filter(x=>x.escapeAge!=null);
@@ -167,16 +237,56 @@ function summarize(rows){
 function audit(baseline){
   const c=load(),cases=samples(c),rows=[];
   for(const rule of ['101','202'])for(const policy of ['hold','realize'])for(const s of cases)rows.push(run(c,s,rule,policy));
+  const curSummary=summarize(rows);
+  const curDecks={market101:c.DECK_MARKET_101.length,market202:c.DECK_MARKET_202.length,offers:offers(c).length};
+  const curToolHash=crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT,'tools/audit-balance.js'))).digest('hex');
   let comparison=null;
   if(baseline){
-    const b=load(baseline),old=rows.map(x=>run(b,x,x.rule,x.policy));
-    comparison={baseline,games:old.length,careers:c.CAREERS.map(career=>({career:career.name,before:summarize(old.filter(x=>x.career===career.name)),after:summarize(rows.filter(x=>x.career===career.name))})),changedOutcomes:old.filter((x,i)=>['cash','net','escapeAge','bankrupt','capped','dream','empire','reward'].some(k=>x[k]!==rows[i][k])).length,summary:summarize(old),lostOpeningBefore:old.filter(x=>x.firstTrackAge>20).length,lostOpeningAfter:rows.filter(x=>x.firstTrackAge>20).length};
+    const base=runBaselineInTemp(baseline);
+    const bData=base.data;
+    const samplesMatch=JSON.stringify(bData.samples)===JSON.stringify(cases);
+    const bRows=Array.isArray(bData.rows)?bData.rows:null;
+    const changedOutcomes=bRows&&bRows.length===rows.length
+      ? bRows.filter((x,i)=>['cash','net','escapeAge','bankrupt','capped','dream','empire','reward'].some(k=>x[k]!==rows[i][k])).length
+      : null;
+    const bCareers=Array.isArray(bData.careers)?bData.careers:[];
+    const careerDiff=c.CAREERS.map(career=>({
+      career:career.name,
+      before:bCareers.filter(x=>x.career===career.name),
+      after:summarize(rows.filter(x=>x.career===career.name))
+    }));
+    const metricNotes=[];
+    if(base.toolHash!==curToolHash) metricNotes.push('基线使用对应提交自带的 tools/audit-balance.js 在独立临时目录运行，审计工具逻辑存在演进');
+    if(base.decks.market101!==curDecks.market101||base.decks.market202!==curDecks.market202){
+      metricNotes.push(`牌库规模变化：101 行情 ${base.decks.market101}→${curDecks.market101} 张，202 行情 ${base.decks.market202}→${curDecks.market202} 张，房产报价 ${base.decks.offers}→${curDecks.offers} 张`);
+    }
+    if(!bRows) metricNotes.push('基线版本输出未包含逐局 rows 明细，changedOutcomes 记为 null，已按 summary 与 careers 汇总对照');
+    if(!(bData.summary&&bData.summary[0]&&'deadlocks' in bData.summary[0])){
+      metricNotes.push('基线版本未单独统计 deadlocks / unresolvedNegCash / firstInvest / firstDeficit 字段');
+    }
+    comparison={
+      baseline,
+      baselineCommit:base.commit,
+      isolatedExecution:true,
+      samplesMatch,
+      games:bData.summary.reduce((s,x)=>s+(x.games||0),0),
+      toolChanged:base.toolHash!==curToolHash,
+      decksBefore:base.decks,
+      decksAfter:curDecks,
+      metricNotes,
+      changedOutcomes,
+      summary:bData.summary,
+      summaryAfter:curSummary,
+      careers:careerDiff,
+      lostOpeningBefore:bRows?bRows.filter(x=>x.firstTrackAge>20).length:null,
+      lostOpeningAfter:rows.filter(x=>x.firstTrackAge>20).length
+    };
   }
-  return {method:'500-turn cap reported separately; 6 natural-opening seeds per career, 12 careers, 101/202, hold/realize; reserve 6 months or 20000; exact loan fill + real mandatory market rules; no options/shorts, no optimal-play claim',samples:cases,cappedCases:rows.filter(x=>x.capped).map(({rule,policy,career,seed,endAge,turns,energy,upkeep})=>({rule,policy,career,seed,endAge,turns,energy,upkeep})),offers:offers(c),summary:summarize(rows),comparison,careers:c.CAREERS.flatMap(x=>summarize(rows.filter(r=>r.career===x.name)).map(s=>({career:x.name,...s}))),rows:rows.map(({seen,trades,...rest})=>({...rest,tradeCount:trades.length})),witnesses:rows.filter(x=>x.trades.length).map(({rule,policy,career,seed,trades})=>({rule,policy,career,seed,trades}))};
+  return {method:'500-turn cap reported separately; 6 natural-opening seeds per career, 12 careers, 101/202, hold/realize; reserve 6 months or 20000; exact loan fill + real mandatory market rules; no options/shorts, no optimal-play claim',samples:cases,cappedCases:rows.filter(x=>x.capped).map(({rule,policy,career,seed,endAge,turns,energy,upkeep})=>({rule,policy,career,seed,endAge,turns,energy,upkeep})),offers:offers(c),summary:curSummary,lowIncome202:summarizeLowIncome202(rows),comparison,careers:c.CAREERS.flatMap(x=>summarize(rows.filter(r=>r.career===x.name)).map(s=>({career:x.name,...s}))),rows:rows.map(({seen,trades,...rest})=>({...rest,tradeCount:trades.length})),witnesses:rows.filter(x=>x.trades.length).map(({rule,policy,career,seed,trades})=>({rule,policy,career,seed,trades}))};
 }
 if(require.main===module){
   const args=process.argv.slice(2),i=args.indexOf('--baseline'),out=args.indexOf('--out'),result=audit(i<0?null:args[i+1]);
   if(out>=0)fs.writeFileSync(args[out+1],JSON.stringify(result,null,2)+'\n');
-  console.log(JSON.stringify({summary:result.summary,comparison:result.comparison,offers:result.offers},null,2));
+  console.log(JSON.stringify({summary:result.summary,lowIncome202:result.lowIncome202,comparison:result.comparison?{baseline:result.comparison.baseline,baselineCommit:result.comparison.baselineCommit,samplesMatch:result.comparison.samplesMatch,toolChanged:result.comparison.toolChanged,decksBefore:result.comparison.decksBefore,decksAfter:result.comparison.decksAfter,metricNotes:result.comparison.metricNotes,changedOutcomes:result.comparison.changedOutcomes,summary:result.comparison.summary}:null,offers:result.offers},null,2));
 }
-module.exports={load,samples,run,offers,summarize,audit};
+module.exports={load,samples,run,offers,summarize,summarizeLowIncome202,audit};

@@ -383,6 +383,25 @@ sec('④ 长局回归（单人与多人）');
             if (r && r.ok) d = r.card;
           }
           if (d && p.cash > 8000 && p.energy > 40 && rnd() < 0.7) A.buyDeal(g, d, d.min || 1);
+          if (P.market && P.market.kind === 'disaster') {
+            if (!P.impact) P.impact = A.marketImpact(g, P.market);
+            while (!A.canCompleteMarket(g, P).ok) {
+              const opts = A.marketOptions(g, P.market, P.impact);
+              if (!opts.length) break;
+              A.marketSell(g, opts[0]);
+            }
+          }
+          E.clearPending(g); break;
+        }
+        case 'market': {
+          if (P.card && P.card.kind === 'disaster') {
+            if (!P.impact) P.impact = A.marketImpact(g, P.card);
+            while (!A.canCompleteMarket(g, P).ok) {
+              const opts = A.marketOptions(g, P.card, P.impact);
+              if (!opts.length) break;
+              A.marketSell(g, opts[0]);
+            }
+          }
           E.clearPending(g); break;
         }
         case 'charity': A.doCharity(g, rnd() < 0.4); E.clearPending(g); break;

@@ -567,16 +567,21 @@ function logPrivacyState(g, entry){
   if(!g || g.over || U.Setup.showAll !== false) return 'show';
   const cur = E.current(g);
   if(!entry || !cur) return 'show';
-  const text = String(entry.text || '');
-  // 没有指向特定玩家时：检查是否仅为他人的共享外私有条目
+  /* 优先按结构化玩家 ID / 参与人 / 可见范围授权，绝不依赖日志正文包含姓名子串。 */
+  if(entry.scope === 'public'){
+    return (entry.pid != null && entry.pid !== cur.id) ? 'public-no-detail' : 'show';
+  }
+  if(Array.isArray(entry.participants) && entry.participants.length){
+    return entry.participants.includes(cur.id) ? 'show' : 'mask';
+  }
+  if(entry.pid != null){
+    return entry.pid === cur.id ? 'show' : 'mask';
+  }
+  /* 兼容无 pid 的旧存档日志：无指派玩家视作公开系统消息；有指派玩家仅在姓名唯一匹配当前玩家时展示，其余一律保守隐藏。 */
   const who = entry.who || '';
   if(!who) return 'show';
-  if(who === cur.name) return 'show';
-  // 与当前玩家共同发生的交易（转让 / 联合购买 / 买断）保持可见
-  if(text.includes(cur.name)) return 'show';
-  // 公开里程碑状态保留不含明细的公开文本（隐藏私有科目与展开详情）
-  if(/(跳出老鼠赛跑|进入财务自由圈|买下梦想|获胜|宣告破产|破产出局|主动认输|资产被买断|本回合暂停|完成人生结算|健康亮红灯)/.test(text))
-    return 'public-no-detail';
+  const sameNameCount = g.players.filter(x=>x && x.name === cur.name).length;
+  if(who === cur.name && sameNameCount === 1) return 'show';
   return 'mask';
 }
 function renderLog(){
@@ -1404,7 +1409,7 @@ function openLoanCenter(key, preset, playerId){
       </div>` : ''}
       <div class="number-row">
         <div class="stepper">
-          <button data-minus ${cp.ok?'':'disabled'}>−</button><input id="loanAmt" type="number" value="${startAmt}" min="1" max="${Math.max(1, cp.available)}" step="100" ${cp.ok?'':'disabled'}><button data-plus ${cp.ok?'':'disabled'}>+</button>
+          <button data-minus ${cp.ok?'':'disabled'}>−</button><input id="loanAmt" type="number" value="${startAmt}" min="1" max="${Math.max(1, cp.available)}" step="1" ${cp.ok?'':'disabled'}><button data-plus ${cp.ok?'':'disabled'}>+</button>
         </div>
         ${[1000,5000,10000,20000].filter(v=>v<=cp.available).map(v=>`<button class="btn btn--s btn--outline" data-set="${v}">${money(v)}</button>`).join('')}
       </div>
@@ -1415,23 +1420,29 @@ function openLoanCenter(key, preset, playerId){
       <button class="btn btn--text" data-close>关闭</button>
     </div>`,
     { onDismiss: backFromLoan,                    /* ESC / 点遮罩同样回到卡片 */
-      onMount(m){
+      onMount(m, token){
       const input = $('#loanAmt',m);
-      $('[data-minus]',m).onclick = ()=>{ input.value = Math.max(1, (+input.value)-100); };
-      $('[data-plus]',m).onclick  = ()=>{ input.value = Math.min(cp.available, (+input.value)+100); };
-      $$('[data-set]',m).forEach(b=>b.onclick=()=>{ input.value = b.dataset.set; });
-      $('[data-close]',m).onclick = backFromLoan;
+      let loanSubmitted = false;
+      $('[data-minus]',m).onclick = ()=>{ if(U.isModalActive(token)) input.value = Math.max(1, Math.round(+input.value||1) - 100); };
+      $('[data-plus]',m).onclick  = ()=>{ if(U.isModalActive(token)) input.value = Math.min(cp.available, Math.round(+input.value||0) + 100); };
+      $$('[data-set]',m).forEach(b=>b.onclick=()=>{ if(U.isModalActive(token)) input.value = b.dataset.set; });
+      $('[data-close]',m).onclick = ()=>{ if(U.isModalActive(token)) backFromLoan(); };
       const loanBtn = $('[data-loan]',m);
       loanBtn.onclick = ()=>{
-        if(loanBtn.disabled || !loanBtn.isConnected || Game.g !== g) return;
+        if(loanSubmitted || loanBtn.disabled || !U.isModalActive(token) || !loanBtn.isConnected || Game.g !== g) return;
+        const raw = String(input.value || '').trim();
+        const val = raw === '' ? NaN : Number(raw);
+        if(!Number.isSafeInteger(val) || val < 1) return U.toast('贷款金额须为大于 0 的整数', 'err');
+        loanSubmitted = true;
         loanBtn.disabled = true;
-        const r = A.takeLoan(g, Math.round(+input.value||0), p.id);
-        if(!r.ok){ loanBtn.disabled = false; return U.toast(r.msg,'err'); }
+        const r = A.takeLoan(g, val, p.id);
+        if(!r.ok){ loanSubmitted = false; loanBtn.disabled = false; return U.toast(r.msg,'err'); }
         backFromLoan();
         U.toast('贷款到账','ok');
       };
       /* 选中某笔贷款 → 展开操作区 */
       $$('[data-pick]',m).forEach(b=>b.onclick = ()=>{
+        if(!U.isModalActive(token)) return;
         if(!canPrepayNow) return U.toast('请先完成当前缺口补款，再操作提前还款。','info');
         LoanUI.key = b.dataset.pick;
         openLoanCenter(LoanUI.key, preset, p.id);
@@ -1441,9 +1452,10 @@ function openLoanCenter(key, preset, playerId){
         const upd = ()=> paintPreview(m, g, p);
         paintPreview(m, g, p);
         ppInput.oninput = upd;
-        $('[data-pp-minus]',m).onclick = ()=>{ ppInput.value = Math.max(0, (+ppInput.value)-1000); upd(); };
-        $('[data-pp-plus]',m).onclick  = ()=>{ ppInput.value = (+ppInput.value)+1000; upd(); };
+        $('[data-pp-minus]',m).onclick = ()=>{ if(U.isModalActive(token)){ ppInput.value = Math.max(0, (+ppInput.value)-1000); upd(); } };
+        $('[data-pp-plus]',m).onclick  = ()=>{ if(U.isModalActive(token)){ ppInput.value = (+ppInput.value)+1000; upd(); } };
         $$('[data-quick]',m).forEach(b=>b.onclick=()=>{
+          if(!U.isModalActive(token)) return;
           const info = E.loanInfo(p, LoanUI.key);
           const v = b.dataset.quick === 'all' ? info.balance
                   : b.dataset.quick === 'year' ? info.due*12 : info.due;
@@ -1451,15 +1463,20 @@ function openLoanCenter(key, preset, playerId){
           upd();
         });
         $$('[data-mode]',m).forEach(b=>b.onclick=()=>{
+          if(!U.isModalActive(token)) return;
           LoanUI.mode = b.dataset.mode;
           $$('#ppMode .segmented__item', m).forEach(x=>x.classList.toggle('segmented__item--active', x===b));
           upd();
         });
-        $('[data-do]',m).onclick = ()=>{
+        let prepaySubmitted = false;
+        const doBtn = $('[data-do]',m);
+        doBtn.onclick = ()=>{
+          if(prepaySubmitted || doBtn.disabled || !U.isModalActive(token) || !doBtn.isConnected || Game.g !== g) return;
           const plan = E.prepayPlan(p, LoanUI.key, Math.round(+ppInput.value||0), LoanUI.mode);
           if(!plan.ok) return U.toast(plan.msg, 'err');
+          prepaySubmitted = true; doBtn.disabled = true;
           const r = A.prepayLoan(g, LoanUI.key, plan.amt, LoanUI.mode);
-          if(!r.ok) return U.toast(r.msg, 'err');
+          if(!r.ok){ prepaySubmitted = false; doBtn.disabled = false; return U.toast(r.msg, 'err'); }
           renderAll();
           U.toast(r.cleared
             ? `${E.loanType(r.key||LoanUI.key).nm}已结清，月净现金流增加 ${money(plan.budget.saving)}；未来一年支出减少 ${money(plan.budget.yearSaving)}`
@@ -1661,7 +1678,7 @@ function openBuyoutPanel(){
     <div class="modal__head"><h3>🏢 202 买断对手资产</h3></div>
     <div class="modal__body">
       <p class="hint">按目标玩家<b>内圈企业成本 + 自由圈企业成本 + 本人房产首付</b>合计的 <b>1.5 倍</b>报价。成交后上述经营资产与房产份额（含对应项目融资）全部转移至你名下，对手获得现金并<b>立即出局</b>。</p>
-      <p class="hint">股票、存款 / 理财、基金、土地、收藏品与个人债务不在买断范围内；无可计价资产、零价、资金不足、已出局或已到终龄的目标不可买断。</p>
+      <p class="hint">股票、存款 / 理财、基金、土地（含郊区小地块与商业用地）、收藏品与个人债务不在买断范围内；无可计价资产、零价、资金不足、已出局或已到终龄的目标不可买断。</p>
       <div class="sec__total"><span>你的可用现金</span><b class="money">${money(p.cash)}</b></div>
       <div class="rowlist" style="margin-top:12px" data-buyout-list>
         ${targets.map(o=>{
@@ -1713,14 +1730,16 @@ function confirmBuyoutModal(g, q){
       <button class="btn btn--danger" data-confirm-buyout>确认买断（支付 ${money(q.price)}）</button>
     </div>`,
     { onDismiss: ()=> openBuyoutPanel(),
-      onMount(m){
-      $('[data-cancel]', m).onclick = ()=> openBuyoutPanel();
+      onMount(m, token){
+      let submitted = false;
+      $('[data-cancel]', m).onclick = ()=>{ if(U.isModalActive(token)) openBuyoutPanel(); };
       const btn = $('[data-confirm-buyout]', m);
       btn.onclick = ()=>{
-        if(btn.disabled || !btn.isConnected || Game.g !== g) return;
+        if(submitted || btn.disabled || !U.isModalActive(token) || !btn.isConnected || Game.g !== g) return;
+        submitted = true;
         btn.disabled = true;
         const r = A.buyout(g, q.targetId, q);
-        if(!r.ok){ btn.disabled = false; U.toast(r.msg, 'err'); return openBuyoutPanel(); }
+        if(!r.ok){ submitted = false; btn.disabled = false; U.toast(r.msg, 'err'); return openBuyoutPanel(); }
         U.closeModal();
         renderAll();
         saveState();

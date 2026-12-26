@@ -64,17 +64,28 @@ function toast(msg, type){
 /* ------------------------------ 弹层 ------------------------------ */
 let modalOnClose = null;     /* 关闭回调 */
 let modalOnDismiss = null;   /* 被「关闭」时的退回逻辑：子弹层（如贷款）用完要回到它顶掉的那张卡片 */
+let modalSeq = 0;            /* 每次打开弹层的唯一递增令牌，防止旧按钮回调重放 */
+let activeModalToken = 0;
+function modalToken(){ return activeModalToken; }
+function isModalActive(token){
+  const host = $('#modalHost');
+  return token > 0 && token === activeModalToken && !!host && !host.hidden;
+}
 function openModal(html, opts){
   opts = opts || {};
   const host = $('#modalHost'), scrim = $('#scrim'), modal = $('#modal');
+  activeModalToken = ++modalSeq;
   modal.innerHTML = html;
   host.hidden = false; scrim.hidden = false;
   modalOnClose = opts.onClose || null;
   modalOnDismiss = opts.onDismiss || null;
-  if(opts.onMount) opts.onMount(modal);
+  if(opts.onMount) opts.onMount(modal, activeModalToken);
+  return activeModalToken;
 }
 function closeModal(){
+  activeModalToken = 0;
   $('#modalHost').hidden = true; $('#scrim').hidden = true;
+  const modal = $('#modal'); if(modal) modal.innerHTML = '';
   const cb = modalOnClose; modalOnClose = null; modalOnDismiss = null;
   if(cb) cb();
   /* 任何弹层关闭后都复核一次回合状态：
@@ -109,9 +120,10 @@ function confirmBox(title, body, okText, onOk, danger){
     <div class="modal__foot">
       <button class="btn btn--text" data-cancel>取消</button>
       <button class="btn ${danger?'btn--danger':'btn--primary'}" data-ok>${esc(okText||'确定')}</button>
-    </div>`, { onMount(m){
-      $('[data-cancel]',m).onclick = closeModal;
-      $('[data-ok]',m).onclick = ()=>{ closeModal(); onOk && onOk(); };
+    </div>`, { onMount(m, token){
+      let done = false;
+      $('[data-cancel]',m).onclick = ()=>{ if(isModalActive(token)) closeModal(); };
+      $('[data-ok]',m).onclick = ()=>{ if(done || !isModalActive(token)) return; done = true; closeModal(); onOk && onOk(); };
     }});
 }
 
@@ -530,7 +542,7 @@ function activeTab(name){
   const t = $$('.tab').find(x=>x.dataset.tab===name); if(t) t.click();
 }
 
-window.UI = { $, $$, esc, money, pct, setTheme, initTheme, toggleTheme, toast, openModal, closeModal, requestClose,
+window.UI = { $, $$, esc, money, pct, setTheme, initTheme, toggleTheme, toast, openModal, closeModal, requestClose, modalToken, isModalActive,
   confirmBox, operationMeta, operatingPreview, renderIncome, renderAssets, renderLiabs, assetLine, line, initSetup, renderNames, applyModeUI, Setup,
   initChrome, closeDrawer, activeTab, energyBar, escapeBar, lifeChips, renderSetupRules, paydayNotice };
 })();

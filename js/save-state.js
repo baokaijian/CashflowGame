@@ -37,7 +37,7 @@ function validatePendingNode(g, p, depth){
   if(opportunity.flow){
     const f=opportunity.flow, allowed=g.rule==='202'?['capgain','cashflow']:['small','big'];
     requireValue(['opportunity','opportunity202'].includes(opportunity.type) && obj(f) && f.version===1 && obj(f.cards) && ['choices','deal'].includes(f.view), '投资进度无效');
-    requireValue((f.decision===null||['bought','skipped','transferred'].includes(f.decision)) && typeof f.marketDone==='boolean' && (opportunity.market||f.marketDone), '投资事项状态无效');
+    requireValue((f.decision===null||['bought','skipped','transferred','bankrupt'].includes(f.decision)) && typeof f.marketDone==='boolean' && (opportunity.market||f.marketDone), '投资事项状态无效');
     Object.entries(f.cards).forEach(([key,card])=>{requireValue(allowed.includes(key),'投资缓存方向无效');cardRecord(card);});
   }
   for(const k of ['card','market','deal']) if(p[k]!=null) cardRecord(p[k]);
@@ -47,7 +47,7 @@ function validatePendingNode(g, p, depth){
     if(p.impact.forced) requireValue(Array.isArray(p.impact.forced) && p.impact.forced.every(obj), '强制结算记录无效');
     if(p.impact.shortfalls) requireValue(Array.isArray(p.impact.shortfalls) && p.impact.shortfalls.every(obj), '强制平仓缺口记录无效');
     if(p.impact.used!=null) requireValue(obj(p.impact.used), '行情限次记录无效');
-    if(p.impact.disaster!=null) requireValue(obj(p.impact.disaster) && obj(p.impact.disaster.resolved) && Array.isArray(p.impact.disaster.destroyedProperties), '灾害进度记录无效');
+    if(p.impact.disaster!=null) requireValue(obj(p.impact.disaster) && obj(p.impact.disaster.resolved) && Array.isArray(p.impact.disaster.destroyedProperties) && (p.impact.disaster.exemptions==null || obj(p.impact.disaster.exemptions)), '灾害进度记录无效');
   }
   if(['market','doodad'].includes(p.type)) requireValue(obj(p.card), '待处理卡片缺失');
   if(['deficit','charity','downsized','ftEvent'].includes(p.type)) requireValue(finite(p.amount) && p.amount>=0, '待处理金额无效');
@@ -71,6 +71,9 @@ function validate(data){
   requireValue(Array.isArray(g.log)&&Array.isArray(g.lastDice)&&Array.isArray(g.lastPath),'对局记录无效');
   g.log.forEach(x=>{
     requireValue(obj(x)&&typeof x.text==='string','日志记录无效');
+    if(x.pid!=null) requireValue(integer(x.pid,0,g.players.length-1),'日志玩家编号无效');
+    if(x.scope!=null) requireValue(['private','shared','public'].includes(x.scope),'日志可见范围无效');
+    if(x.participants!=null) requireValue(Array.isArray(x.participants)&&x.participants.every(v=>integer(v,0,g.players.length-1)),'日志参与人无效');
     if(x.cashflowDetails!=null)requireValue(Array.isArray(x.cashflowDetails)&&x.cashflowDetails.every(v=>typeof v==='string'),'年度对账日志无效');
     if(x.cashflowSummary!=null){
       const s=x.cashflowSummary;

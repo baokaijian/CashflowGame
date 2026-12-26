@@ -537,6 +537,172 @@
       "negativeFTAtEscape": 0
     }
   ],
+  "lowIncome202": [
+    {
+      "career": "公司文员",
+      "games": 12,
+      "escapes": 0,
+      "bankrupt": 12,
+      "survivedNoEscape": 0,
+      "investedGames": 0,
+      "neverInvested": 12,
+      "firstInvestAge": {
+        "count": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "firstInvestTurn": {
+        "count": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "deficitGames": 12,
+      "neverDeficit": 0,
+      "firstDeficitAge": {
+        "count": 12,
+        "median": 24,
+        "min": 21,
+        "max": 26
+      },
+      "firstDeficitTurn": {
+        "count": 12,
+        "median": 7,
+        "min": 1,
+        "max": 13
+      },
+      "orderCounts": {
+        "deficitBeforeInvest": 12,
+        "investBeforeDeficit": 0,
+        "sameTurn": 0,
+        "neither": 0
+      }
+    },
+    {
+      "career": "货运司机",
+      "games": 12,
+      "escapes": 0,
+      "bankrupt": 12,
+      "survivedNoEscape": 0,
+      "investedGames": 1,
+      "neverInvested": 11,
+      "firstInvestAge": {
+        "count": 1,
+        "median": 31,
+        "min": 31,
+        "max": 31
+      },
+      "firstInvestTurn": {
+        "count": 1,
+        "median": 25,
+        "min": 25,
+        "max": 25
+      },
+      "deficitGames": 12,
+      "neverDeficit": 0,
+      "firstDeficitAge": {
+        "count": 12,
+        "median": 41,
+        "min": 21,
+        "max": 46
+      },
+      "firstDeficitTurn": {
+        "count": 12,
+        "median": 47,
+        "min": 1,
+        "max": 55
+      },
+      "orderCounts": {
+        "deficitBeforeInvest": 11,
+        "investBeforeDeficit": 1,
+        "sameTurn": 0,
+        "neither": 0
+      }
+    },
+    {
+      "career": "汽修技师",
+      "games": 12,
+      "escapes": 0,
+      "bankrupt": 12,
+      "survivedNoEscape": 0,
+      "investedGames": 1,
+      "neverInvested": 11,
+      "firstInvestAge": {
+        "count": 1,
+        "median": 43,
+        "min": 43,
+        "max": 43
+      },
+      "firstInvestTurn": {
+        "count": 1,
+        "median": 52,
+        "min": 52,
+        "max": 52
+      },
+      "deficitGames": 12,
+      "neverDeficit": 0,
+      "firstDeficitAge": {
+        "count": 12,
+        "median": 24,
+        "min": 22,
+        "max": 28
+      },
+      "firstDeficitTurn": {
+        "count": 12,
+        "median": 11,
+        "min": 5,
+        "max": 18
+      },
+      "orderCounts": {
+        "deficitBeforeInvest": 12,
+        "investBeforeDeficit": 0,
+        "sameTurn": 0,
+        "neither": 0
+      }
+    },
+    {
+      "career": "小区保安",
+      "games": 12,
+      "escapes": 0,
+      "bankrupt": 12,
+      "survivedNoEscape": 0,
+      "investedGames": 0,
+      "neverInvested": 12,
+      "firstInvestAge": {
+        "count": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "firstInvestTurn": {
+        "count": 0,
+        "median": null,
+        "min": null,
+        "max": null
+      },
+      "deficitGames": 12,
+      "neverDeficit": 0,
+      "firstDeficitAge": {
+        "count": 12,
+        "median": 22,
+        "min": 21,
+        "max": 46
+      },
+      "firstDeficitTurn": {
+        "count": 12,
+        "median": 6,
+        "min": 1,
+        "max": 65
+      },
+      "orderCounts": {
+        "deficitBeforeInvest": 12,
+        "investBeforeDeficit": 0,
+        "sameTurn": 0,
+        "neither": 0
+      }
+    }
+  ],
   "comparison": null,
   "careers": [
     {
@@ -1480,7 +1646,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "e04a954aab3768e55cdc1d1570bf2c5e6a2f5e43b1703a9638ce56e57d338a67",
+      "digest": "719e0cdf14d608fd48adfb2fc797f16fd3860fa2420cddc7f77d46afa3aa1b08",
       "tradeCount": 0
     },
     {
@@ -1510,7 +1676,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "a93f2989ed0c3f75e334cf4330342e5ce0f775acafbbbc6587207f151c3b8b92",
+      "digest": "89acef0fefc18788f430591cc19411073538f2db27a894e5ea30f42a8222598f",
       "tradeCount": 0
     },
     {
@@ -1540,7 +1706,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "2ae78a9abc4071bbc3bf38ed93a911d183ca1aad8486723ad4cb9ce3992c18ad",
+      "digest": "57d79498ff451013dc29d304226914168d4d739c9730816d13bb0e293a5ff9f5",
       "tradeCount": 0
     },
     {
@@ -1570,7 +1736,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "a153a1b5759e211fe586f42b71c25f55bfe7234b8c1093d8feab02feb551d531",
+      "digest": "1095a8846dcae3c1d68992306b8f25f24f190f0823f1cf69c71c64f2c43d0c70",
       "tradeCount": 0
     },
     {
@@ -1600,7 +1766,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "b6caaec383bd49cbcb44f0901ab2d711f6b5ce5b6f5d9ab9e4d5ead25306232c",
+      "digest": "f58600d8e95a2067a5563bda627f844c77063f9466b39aa48f9fe1093aea35bd",
       "tradeCount": 0
     },
     {
@@ -1630,7 +1796,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "047b864229d72ffb82594fdbdb0d7dbb31018d9a23dbea2ad0ea6c960acf9d84",
+      "digest": "bcd1f422e9be3349a9d55c92007cce74fe73d5f846c3f9d927740d93cb6cfd65",
       "tradeCount": 0
     },
     {
@@ -1660,7 +1826,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "881dcd94103e30fe02b58026fc83ed7cd5d41d1e56192cf8da63c09e5c6408d6",
+      "digest": "bcaf567c8d59e4b6530daab0f06a24e68ac22f601fd7116b1237d8a176ab361f",
       "tradeCount": 0
     },
     {
@@ -1690,7 +1856,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "924c53fb46c9223bc4ec9ef5a17f0e1da4f9fadf28a839832fe83c4fb3e460c2",
+      "digest": "65d088bf6adb900745c529c66d15ff83209fe7f72f9dac39f5f3650af4f9cf4f",
       "tradeCount": 0
     },
     {
@@ -1735,7 +1901,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "40fa3b3b4f60a369b391286669e8d0d5e453c37b82005e7246a2232f57b553e1",
+      "digest": "1bcc4ad911d9efd38f52e91448fd5aedbe81b2f7f99c120a0895c359bb9b64fb",
       "tradeCount": 0
     },
     {
@@ -1765,7 +1931,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "055396c39f54297fdad79fa1372a7238cb49d55f54be0061213dbc7772b9852f",
+      "digest": "3a566e19a40b958f5273cc9fced600055b2ff3f15ab0171587533461231d8434",
       "tradeCount": 0
     },
     {
@@ -1795,7 +1961,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "055d3b16d1fd726d1b9dc6298851f0c9238a3dc8c0757615873043ad4772e346",
+      "digest": "c58966d3655b0e08b49206f046027418e3f5a646cbbb33a9988d1fba1ed29692",
       "tradeCount": 0
     },
     {
@@ -1840,7 +2006,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "2bd5de01fa0ab8e13cbac5c365f6022e606925db07a741f6985374d4bf9ca3c7",
+      "digest": "c75a789007d41f49aa228a38af91e8bd9235bb65d5f9ac9f4b4afb505b395080",
       "tradeCount": 0
     },
     {
@@ -1885,7 +2051,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "141cf38a0ce07795ffb3730757afcc6d1042c40b75ed23e79a8f3a79fe458ec4",
+      "digest": "17a8a03595498612d389565ec7717859e363c6381fd10af9c0cd90dfda56af42",
       "tradeCount": 0
     },
     {
@@ -1930,7 +2096,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "ed17513f4ea60021e5dfe5fe786b0fccb0eeeb41b7a0225c75727136edf2d03e",
+      "digest": "4ec57d70f77d022d85d9187740bb51479deedb474e6f5e331102da711bcc09bb",
       "tradeCount": 0
     },
     {
@@ -1975,7 +2141,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "5c901379ca6776fe3f80790fe7411d86ee3a6e62a60690281c234c5f81eccb6f",
+      "digest": "f361e14369cf9fd6542b5122b586758bf6a77c45cdc81c12258462bba36b8d1f",
       "tradeCount": 0
     },
     {
@@ -2020,7 +2186,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "468ba37a5a5689ae3097a929c338ae555f9b38461a4d69f5a2daf7813ad5b575",
+      "digest": "b660ae7c8a45854376cc51dd86de9be53642e6ee5c7df486cf5dbc88199f6f0f",
       "tradeCount": 0
     },
     {
@@ -2065,7 +2231,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "0acd0cf390b5ca9bed4f89b07155c172a6bae52693f4ca92a721f9a238b43a4f",
+      "digest": "6074c7adf2c3c09e731fd35e651ca17a5d3587af83f2f39023822c2174d0dfb1",
       "tradeCount": 0
     },
     {
@@ -2110,7 +2276,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "494bd6a24ce3dc7ab3634c2c6d164e28aba1f4a1d46b892c2ab01a6681dbec40",
+      "digest": "4af9212b787e96f027ba721ef8b5c229b97413f07eb8ae111faa410e7ad12fad",
       "tradeCount": 0
     },
     {
@@ -2155,7 +2321,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "9250a879ce81c914a424ca1c0dcf71c3e8415eba966fe1d2e252b4095d4e4061",
+      "digest": "7e22db8056ce137fc3ee64c425ef19e5ff4a398424fb9b5ec5a2d4b31cdcbee7",
       "tradeCount": 0
     },
     {
@@ -2200,7 +2366,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "b66f1f9eafe5e3a6a811321770fbfcea50fb38be5c3fb10db00030acf3c5b4a9",
+      "digest": "bede2415ca6bbed07cdba9e3a5932f366c2dc16578755e7f94a63d821844f2ee",
       "tradeCount": 0
     },
     {
@@ -2245,7 +2411,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "eccc103a3008df83abc05f8eab57e2fd9c6b45d3598413b3c77d4eaac598b193",
+      "digest": "cffa5594c4a474138cf94b97fcf8b959b130a50fb575af0f6297197edc556699",
       "tradeCount": 0
     },
     {
@@ -2290,7 +2456,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "81f7bb4f17f7a40fbb2fe049a0d165e9b6877a34454bb1c809c72120533e2b1a",
+      "digest": "842bf643b7b66af9ea9d4982f8844241aafc600f3f6152adbfedfe60621bde84",
       "tradeCount": 0
     },
     {
@@ -2335,7 +2501,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "437084c01493bfbc3b41e07ea4e1811d95b4f82334c44c42d99c28183d3d9eb3",
+      "digest": "2819fd5e9778e3a29c0e30849e63c6418e0820e54e5f7151eed83df0b87d84ff",
       "tradeCount": 0
     },
     {
@@ -2380,7 +2546,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "712680f2d721fc74f8f6832716dfda87380c3c5935c4f9e0881c435e3314e9cd",
+      "digest": "568eb97ed62b809ec81c47d771eae465174ade599383d3427f616874bfc22d55",
       "tradeCount": 0
     },
     {
@@ -2425,7 +2591,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "675c52ee9665b093e98b40d2fd3fdf83962ab2f842aa89203d4ff11b80af7f73",
+      "digest": "6749f08e5d39d76ea93518a5e63e0c8ec6fbd69958d84c5a4b71fd4899b91d29",
       "tradeCount": 0
     },
     {
@@ -2470,7 +2636,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "d99c1fdec2207693f932da12dcd35594eba7d2c6a617c874fbfa86a373f0f6e8",
+      "digest": "189800138324c2f14bc32fe3ca51d51f5d626065e9c3563f414fda8708ac402b",
       "tradeCount": 0
     },
     {
@@ -2515,7 +2681,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "5acbec0051a292ab405fa86fe1583e42e1956b02249387702a83caa8a5c9ad39",
+      "digest": "2e1a306d2a6eb37b9b3843a032f922f438babb35b5e0f8fb6889435e9fa28aba",
       "tradeCount": 0
     },
     {
@@ -2560,7 +2726,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 44,
-      "digest": "6a79862093a7790de6b0e10c3bcc4f485a87c55e53ca74ad7089a58359e3bd65",
+      "digest": "c2f324b3e0fd85df3d510615de99cab5ce21d14e3dea2d4887d32ec24cbea56a",
       "tradeCount": 0
     },
     {
@@ -2605,7 +2771,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 45,
-      "digest": "510980c05744e25f79c17c17c11157446a5d8bba42f7f2c07aecad2ca430072b",
+      "digest": "4a1a29253dbfa935c491f6346e9f522ca3fb49ab20c3fcf977ef6d0d2eb182ef",
       "tradeCount": 0
     },
     {
@@ -2650,7 +2816,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 40,
-      "digest": "5e6557c459231e5aa85f8da401c0fb19f10e73215392c5d25d083cc6acb5faa2",
+      "digest": "336640f9dd2a2a7dc8dbe5e799c6b44290090dc59926b9b802d4319a998e3f4a",
       "tradeCount": 0
     },
     {
@@ -2695,7 +2861,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "1e7ecb47d8da845cbb07e298959c74e4106cf0047a2db1d396376799e4a18174",
+      "digest": "c261801e13e4d92705747a97fe3d5a0458a6331203f9d8ed0b8d530fbeb78b06",
       "tradeCount": 0
     },
     {
@@ -2740,7 +2906,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 43,
-      "digest": "f239ee40ffca273625b7a8fa4f46459a6c5761b2d973a5b05159a74c15465ae3",
+      "digest": "d0ee4e9dcf35c501dd0ced662581ed5e432bcae1249c7e65923b9865091845a9",
       "tradeCount": 0
     },
     {
@@ -2785,7 +2951,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "031e7a580df9db1b7f191b5119d0f572cb90be5d88945eff520c6843c515777e",
+      "digest": "8969b6fbea8ac49aaf26042ba3cf3356b9d4cb2170b44afadc3356b0ad51aaaa",
       "tradeCount": 0
     },
     {
@@ -2830,7 +2996,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "fdfc955e8454cca7212c7b70704cb1b7d46bc9615c40a0a08008f87dbc41c6cd",
+      "digest": "10f8b37cb64b95f3839d8825d570c1f926ed6502f2bc841eba9f13497e623229",
       "tradeCount": 0
     },
     {
@@ -2875,7 +3041,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 44,
-      "digest": "4222febbcf3907564feaaeaf8bc09b08e5fd83e6f553d5ba73bbdbcfeb8a08b3",
+      "digest": "ce726a2137180d48dbee39bae22962a1547919a1526bd45ddbbdbcf766605e8b",
       "tradeCount": 0
     },
     {
@@ -2920,7 +3086,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "295e3647e73fe7294ba48a7e813544c11a99b70a2aa52a4c932872d979c03a6b",
+      "digest": "0de72cdef1f187eccc7f7d4e1668df48dbdfe4db2281cb50b24ed7bb6c87c3c1",
       "tradeCount": 0
     },
     {
@@ -2965,7 +3131,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "21a868c85f9b4b97f0705104fba3de2badad4af4bda32d0a334d20b3e410ee0b",
+      "digest": "97fa054956e68488ff16df37d82f913e9a9dbd8687beb3d5de6469d369b3f144",
       "tradeCount": 0
     },
     {
@@ -3010,7 +3176,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "9e640b5fec275cee884270878628471828a871ddf34a5defbb953590be7604e0",
+      "digest": "a08ee5f49d86e0acdbf62639ab60664a3564635723d4e4b9ced4390064d0db7b",
       "tradeCount": 0
     },
     {
@@ -3055,7 +3221,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "af09c1e3beedc5ca85d8ed51ece56fb30fb03a91d97d7e0ad63036080c039c6c",
+      "digest": "19fed2d8bb1bf437cfca622d1f16a7e4a2e84cd5c90f3c4649b8ab4cadf8e5b5",
       "tradeCount": 0
     },
     {
@@ -3100,7 +3266,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "83cad2bfb7e03e3b690af66f9852b9a478c127683192af5497b839046edca455",
+      "digest": "7723ed8d26b1485f2f8efbf5a96b8e5b26ec71165148c6451d5daf78c70ccd96",
       "tradeCount": 0
     },
     {
@@ -3145,7 +3311,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "33dffc9a4b6c4f2b576366a0b133c45ca68675ba2502d4415da34e1b82ae2696",
+      "digest": "7017d265143ae78f2c8df531b497178e75ec2bddb4e29ebe0769d66c022c8fbe",
       "tradeCount": 0
     },
     {
@@ -3190,7 +3356,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "92e00f95e0fa245844fec732d8f3ddbb751630a83cabc7fc75a2fabf97cbbe67",
+      "digest": "bb0b7ac29b84be23ece5492d5b9e6ea8cb4d66d4834d542b311d0110f4e8720b",
       "tradeCount": 0
     },
     {
@@ -3235,7 +3401,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "b94f08edc3fc03bd7d1e3603ed0a1712c40a39e60520898cf733cc4f3f96e203",
+      "digest": "63d9e9a50390d50424f2b0bb996566fa824ca710d2299da7bd4662cf06cd43db",
       "tradeCount": 0
     },
     {
@@ -3280,7 +3446,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "c773b32165b7a9de03c9b2ab2e0ee794f43a49b928628266704266937f8c9539",
+      "digest": "c6d44fc5ff4118f700f11f2cc65108e142787bb0fc0b8bcd87edf25148d217c0",
       "tradeCount": 0
     },
     {
@@ -3325,7 +3491,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "94455056def81b3f8f6cd4afda00e5f4da4cf12b37f0b74d583cf6cb1e4dd589",
+      "digest": "3794328374fd5a6d8ee78f872f893cfab92441910528ae119faf89db14d86ef3",
       "tradeCount": 0
     },
     {
@@ -3355,7 +3521,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "2fdd94ff0dbd9d2998f1252a3e3e9fbca0f50e3c4703f513c80632d4f3946b42",
+      "digest": "58a754aa4f636d4a2bfc42fc6b8be01e2bd414718a00e61dc5ac0bd51916ac82",
       "tradeCount": 0
     },
     {
@@ -3400,7 +3566,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 44,
-      "digest": "82324b489615be819647058484bc265e66dc8ef8627d9efbde6377e1674b6f9f",
+      "digest": "ac4451b30ac3edb08738b06d7ef702c2ed59ab863e3afc8bf5ac4f3c58cd5b4d",
       "tradeCount": 0
     },
     {
@@ -3475,7 +3641,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "a503f93ecf6f288f3842f94bf7060d2aaefe2a21bc2ff7148dbbac060b266576",
+      "digest": "e1481e5b7434eac90a1df9e18eec26663a2aa9d8b7da92ef7b3c3f3fc8a51b1b",
       "tradeCount": 0
     },
     {
@@ -3505,7 +3671,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "af8dace064a803b5a86b92fc20d9772624b05b5fd5a96545dd38ef5a5f1052e1",
+      "digest": "c9c857a587a3eaa0df77feadf7cf7d8a3c1e42b154db702a4576f426d79d7b80",
       "tradeCount": 0
     },
     {
@@ -3580,7 +3746,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "1876d40cff328b9bcced65b83d3eda9ef5a2ccfe16d90548770ad1f98d60fcec",
+      "digest": "fd535e31d9d09aae981589258ca475143548184b51aab8f2ddb1b1e0423405f1",
       "tradeCount": 0
     },
     {
@@ -3625,7 +3791,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 45,
-      "digest": "7dae4291c791ce40bec8c56134e90abfb9245f13f799060cf129d36c65f0b7e6",
+      "digest": "d55bf23532da009c8625fb1537ffd3b42704493b96f0f230e80547632328eecf",
       "tradeCount": 0
     },
     {
@@ -3670,7 +3836,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "9fdc5b64181d06a4f70907dd5d3713c9c232606971a007848dbbd2d9983af40e",
+      "digest": "fbd77e6a1fa01eccef3c5978307013e19b89888c383f56a9936738e09a4eccdd",
       "tradeCount": 0
     },
     {
@@ -3715,7 +3881,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "eb4333aaf0349e18ccfc400a6bc0f251b4209e7e237a6b64120c76bf539a45b5",
+      "digest": "46fc9bd9eec9c1857c97be05ea66a09b289ff654d4345abf14ccbb71abf57dd1",
       "tradeCount": 0
     },
     {
@@ -3760,7 +3926,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "8ce3703cf01b77a306e27db9ab8f359c456af0bb339bb7a6de3a55613ae410ab",
+      "digest": "b961a6f2d6e43c30c1d761ef1ede0ead9de7b1204596a7e2d996bffa12a11088",
       "tradeCount": 0
     },
     {
@@ -3805,7 +3971,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "a5ea4f15ffd45e7b86aad227585249455ea300cf83e2162338d5c0c614be3eb9",
+      "digest": "42ecab47558ac93f2a777c8c600ee5eacb288147e8cbfa38d975dfab68da1a61",
       "tradeCount": 0
     },
     {
@@ -3850,7 +4016,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "58f2dfc25e4bf2bd44a20c071d6272056ba71d0bd04e7e29bdb7180dd47d9970",
+      "digest": "a76316ef99fa34b1e59ef09f233f65b3dbe1858ec651ca6349c80bad5174b75d",
       "tradeCount": 0
     },
     {
@@ -3895,7 +4061,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "5b50f05fcb48ff2c56b1c28cf4c6f6c7f06a8f9c1d3f304cf0d7de2f008f953f",
+      "digest": "47a213e72b2796d49f4d3df67739498c8ea027204ac084a294e38bb4d18a69fb",
       "tradeCount": 0
     },
     {
@@ -3940,7 +4106,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "d6884b369dd74107f55132f44c978c59a8cd81e9bcd6a24d7a59baf6ce8de26d",
+      "digest": "06c256c53853a3f857f9c32237a8e90b6289e2448f4975486fbe67516c8d14ae",
       "tradeCount": 0
     },
     {
@@ -4030,7 +4196,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "3cfa0ca28aea87396b42b471bc3faa15500675aa8b0001140ab50891e6dc0802",
+      "digest": "23c29d7cf5b0296e07438d7b89c2a67bd476e21066e788d59dac283c44b752cc",
       "tradeCount": 0
     },
     {
@@ -4105,7 +4271,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "71bd1f42ae2ba4e5f99fc4c38c4993fbf2053274f99ff095c4f213b6b401b2b5",
+      "digest": "e3a1a6bdffab447e09e40a667c964eed646c41d58c8b18bad9b13d4a3ae6d750",
       "tradeCount": 0
     },
     {
@@ -4150,7 +4316,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "c9bc8669d8805e782d311c82bc45f2dac645dbbab44aea83c1585dec42ebea70",
+      "digest": "de143ce69144e34d0d27a35d595466d0e69ef0b6fce6e1bfeefe8f313e315871",
       "tradeCount": 0
     },
     {
@@ -4180,7 +4346,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "bc382f5e41961ca9f1af1d6153f8a34302729840462642763e0ad00354a24bee",
+      "digest": "2a1dd7135e62ff3be9fe7374394f7313388217f7620f110a266b1b34d306f322",
       "tradeCount": 0
     },
     {
@@ -4225,7 +4391,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "14fb2fcc8165d77a1a456957d65e48cc561cd5e0f3bbb01484b2e9110f4f1ec5",
+      "digest": "214521bdcb737c2f2cb7f8edbb0257bdf2a35e287f85379d27903a227a0c2053",
       "tradeCount": 0
     },
     {
@@ -4270,7 +4436,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "89fcc0716b1876edc434abe8dc37cebb3e7ac0b95486febd376011c99a85aad9",
+      "digest": "12fe7cb95d51002ed0591d2f144820daef4bd899d4f2ad1fc7addc3bba6bab46",
       "tradeCount": 0
     },
     {
@@ -4315,7 +4481,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "a7fc10fb07e466436140235af93f16b40df6a9be713b7df81b6893cf454cf712",
+      "digest": "18c78d55a16cdbd142b8c01a19c8ef4fdbe4cffafd3f5f4e0ef0a4f65f5e7ae9",
       "tradeCount": 0
     },
     {
@@ -4360,7 +4526,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "fd55de954f8e9791b5ddc003fd3d6b83c32476ab25f82e713ede052259dafbd6",
+      "digest": "5958a8496d8b8b4e22ef3675cee054af324a120f5da3e818adb4cb628e5187b5",
       "tradeCount": 0
     },
     {
@@ -4405,7 +4571,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "dd76578d04de81790f58c09049d6dc172b9593624dd6b753960c6f7501e24933",
+      "digest": "593ed903e361473860e94d0afb64ef6b01fe526e7c91302374837382a73b5441",
       "tradeCount": 0
     },
     {
@@ -4435,7 +4601,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "688b94807899451fcdf8c099b176a3fe9ea2e8de145aeb83914beedc069259d9",
+      "digest": "b0bcdaf7e5da993cd11ae1f417619dd3b5cf3a2c0c96b1515b5613a84e3281b0",
       "tradeCount": 1
     },
     {
@@ -4465,7 +4631,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "0cb0afcbef409f04976ca940eda693198cd9bae18c64337e196a3b2f17c28073",
+      "digest": "37ba93a93b947eff0e2a2c1145657a99bab9315844edcc52572c856db94291d0",
       "tradeCount": 1
     },
     {
@@ -4495,7 +4661,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "2ae78a9abc4071bbc3bf38ed93a911d183ca1aad8486723ad4cb9ce3992c18ad",
+      "digest": "57d79498ff451013dc29d304226914168d4d739c9730816d13bb0e293a5ff9f5",
       "tradeCount": 0
     },
     {
@@ -4525,7 +4691,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "32ed26ae64abe345de2bbfb4d5c67809d7de825de5cfbdda891feadc5f6db6c5",
+      "digest": "3af7e02aa34707fc76a24cea8cf6a1a72b69255454d79c7808bd0e025f0d0a87",
       "tradeCount": 1
     },
     {
@@ -4555,7 +4721,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "da55363a59ac32b4236c253dea7d72a870e06b8e7f283bd5d5abd5bcccb6f3f5",
+      "digest": "dcffd272263975f8192eddc61fb94c955dc47e6ea18724dba5348b14124f1c39",
       "tradeCount": 2
     },
     {
@@ -4585,7 +4751,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "1b988e0aa1bf2538d611e8df719041d095f1997c217bbe11b460a18fdea374fa",
+      "digest": "8c2179faf3509b0bb89cb9721792617d434a49c41fd3881ed9d84b1326aff2d2",
       "tradeCount": 2
     },
     {
@@ -4615,7 +4781,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "5f0b49a1ac6446c5b78d1245edb8c7a107f0d0a3e7602e544c1a5b8cc230a922",
+      "digest": "cbca8717fbd43729ad3b96801be0e7dce28b9bfd949766d7c895579886489f91",
       "tradeCount": 1
     },
     {
@@ -4660,7 +4826,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "703d7fc75a9358d2b98d64b28d57c494e29ed0de0135f7c4de7edbd4d1507c71",
+      "digest": "473c54ad63638df2baae4e92152936dcd8d4f2e5ecc97d4ea09270c4302c72dc",
       "tradeCount": 2
     },
     {
@@ -4705,7 +4871,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "ed8f9ec0fc4008d96552128bbae9db3fe3c4ebe3711bb1b1987cd897d9567615",
+      "digest": "d22ccb22aaf52f32ffa0b2edd955b582ab769d565745ba6d2351e50eb8cff5c1",
       "tradeCount": 1
     },
     {
@@ -4735,7 +4901,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "14df000c1e4a44ce49e542ff00e593b8c3f6a4bb84613fd3c14e2c0bc210f55a",
+      "digest": "eab8ceeb810328c09aa3d962804ef57b9d2d08285881eadc3b74ee0e79bd7b50",
       "tradeCount": 0
     },
     {
@@ -4765,7 +4931,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "8d7535b060e5a63ffe5e9b87bc63f8285e31b106944f8e63bdc1df5a16306c0b",
+      "digest": "b91e98ec471c4f44dcc2aa0a09896619935ddc5464ca66411474360e63701e8f",
       "tradeCount": 0
     },
     {
@@ -4795,7 +4961,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "49a9f9b98d91cc82e377506568e71145752b8c154781d0e52a463d726e8da268",
+      "digest": "43f855edb2d4ad4331cde185fe63a8e565cb721f4509dcf633dc33dd41ded828",
       "tradeCount": 3
     },
     {
@@ -4825,7 +4991,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "1123ea6fc6025c93f5889ea72f7b3ec4668eae5a699ba0dfb590b8b4ae322659",
+      "digest": "69270651d0ae083f156630f78d3e8626e08ef4f2fb44c3501bbb9549525d08ed",
       "tradeCount": 3
     },
     {
@@ -4870,7 +5036,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "0fb9f9d7323c129ad7cee3c257103a99ecca64ca7e7d93e51c117cf5d8bb1292",
+      "digest": "4d90e65c7a7c8785df66af16a5525420122768414d08de2f94768a91693f9092",
       "tradeCount": 0
     },
     {
@@ -4900,7 +5066,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "7a588dab38961a415a609b9524079da776c0fb6a697df8bb06cb2aea6283c54a",
+      "digest": "83e87b48cd774a542db37f90ea57f50af1635236090938aea82fb003f511b526",
       "tradeCount": 0
     },
     {
@@ -4945,7 +5111,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "e5a4adb308d51fe16fec4cf010715a371769ff3cd2d01e22434c909392bff0a6",
+      "digest": "cb8615e9e6c2a79c092978649f2a822182738035f44728ad03810b5f3e6a3e6b",
       "tradeCount": 1
     },
     {
@@ -4990,7 +5156,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "6099c72e1bfc5e03faa4f8fcf7f2b247919184ea338571b2cd9812bd0960240b",
+      "digest": "4a377df3ca9876252d3badbf5a7fc34420201ce1ac2f9b92b74ddb9ef40538a5",
       "tradeCount": 1
     },
     {
@@ -5020,7 +5186,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "24e858291dc33257a28592055a3f24b45c8c767553fe0298e5d9dabc4425f0fb",
+      "digest": "9ca6b114430315a606fa8c21093539e9c61b83d045c91c8429d737c689a9dd6e",
       "tradeCount": 2
     },
     {
@@ -5065,7 +5231,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "9250a879ce81c914a424ca1c0dcf71c3e8415eba966fe1d2e252b4095d4e4061",
+      "digest": "7e22db8056ce137fc3ee64c425ef19e5ff4a398424fb9b5ec5a2d4b31cdcbee7",
       "tradeCount": 0
     },
     {
@@ -5110,7 +5276,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "f155de588f123595af391de845f4ad67b68f1f692ab884e046d2d87fce1cba55",
+      "digest": "85582a099561177878b2fdb92fff8da7d3b7ea77b05fe8c789596a92fb184ff4",
       "tradeCount": 1
     },
     {
@@ -5155,7 +5321,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "eccc103a3008df83abc05f8eab57e2fd9c6b45d3598413b3c77d4eaac598b193",
+      "digest": "cffa5594c4a474138cf94b97fcf8b959b130a50fb575af0f6297197edc556699",
       "tradeCount": 0
     },
     {
@@ -5200,7 +5366,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 45,
-      "digest": "8d4f0a81d91a6173679216e1e7b957c2f1d3342a5d656d235b59230910368f1b",
+      "digest": "39a0c7360bdbc20f8856eaaf00d828322fecc11b1fd0774df8969c2a6b1457fe",
       "tradeCount": 1
     },
     {
@@ -5245,7 +5411,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "62be32516934fa92e0ea49d45d07a950d1c49490bc5ed35f4429c910c42c2e61",
+      "digest": "fd6c2b17cf7664695b0e33e856cba239ad8f6b40a5fb183871606af40d39c966",
       "tradeCount": 1
     },
     {
@@ -5290,7 +5456,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "ee89c3c8a558bca2295fd89b645798e839e0de3dbf775ce801778dcc957d95ac",
+      "digest": "0aa06e86ad9bd1ed06a48dd822106b08981118908a6a8046a724d0c970e2f258",
       "tradeCount": 1
     },
     {
@@ -5320,7 +5486,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "05b3541ccee0f144e3c653610fa39b4909f326f5c39b19bf793df6732d4615f0",
+      "digest": "c1470e810fe49805e85f812fc16bc382e2e09a31fb97dee520d4832789b37195",
       "tradeCount": 0
     },
     {
@@ -5365,7 +5531,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "544b5ad3cec6ae44b382b3817f0e57fd651ec5c1a520fe99d043fa7a117b852c",
+      "digest": "198da99c1c297aa90ad01e757f9ff4c852fb30bf6bdfa261af6ba6d8f704c1bd",
       "tradeCount": 0
     },
     {
@@ -5410,7 +5576,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "5acbec0051a292ab405fa86fe1583e42e1956b02249387702a83caa8a5c9ad39",
+      "digest": "2e1a306d2a6eb37b9b3843a032f922f438babb35b5e0f8fb6889435e9fa28aba",
       "tradeCount": 0
     },
     {
@@ -5455,7 +5621,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 43,
-      "digest": "be3e15f36a226cbf8f05ac2c260f6b972ba44475a85c0c54be1dc341c5836b56",
+      "digest": "795d4b12624ed5a3461b07d6af28f2905048601dfa6894258093c0ff9dd74047",
       "tradeCount": 1
     },
     {
@@ -5500,7 +5666,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 45,
-      "digest": "6ac11933eb3d65d6cff06666e3a70837fc6f38139ec6b489216d80ed1f4f85ae",
+      "digest": "1b71a549677eb1827bc9224994a33ba41a0f600116feab4232871c2caec1a5a5",
       "tradeCount": 2
     },
     {
@@ -5545,7 +5711,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 40,
-      "digest": "5e6557c459231e5aa85f8da401c0fb19f10e73215392c5d25d083cc6acb5faa2",
+      "digest": "336640f9dd2a2a7dc8dbe5e799c6b44290090dc59926b9b802d4319a998e3f4a",
       "tradeCount": 0
     },
     {
@@ -5590,7 +5756,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "bfe95f297be0c6ef99ae00838b26fe2f6c9bf684f0b1b488154df5f19c9f287d",
+      "digest": "3beb0bd4ec77130e0da4252023610d8d8f2efa3b94cd67540da0f8c51907850d",
       "tradeCount": 2
     },
     {
@@ -5635,7 +5801,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 43,
-      "digest": "f239ee40ffca273625b7a8fa4f46459a6c5761b2d973a5b05159a74c15465ae3",
+      "digest": "d0ee4e9dcf35c501dd0ced662581ed5e432bcae1249c7e65923b9865091845a9",
       "tradeCount": 0
     },
     {
@@ -5680,7 +5846,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "825857da20463851333d2b697991832a4d9091b6b9f9890d332e97563ba79bd6",
+      "digest": "023c4b1c6b38f076823af446f297587d0c046a1596bc0521b3d561d68e315b2b",
       "tradeCount": 1
     },
     {
@@ -5725,7 +5891,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "753feef9f97ac35f7bf299bb672aec96f8a663fc6ae2a15662282fb3fcc1d097",
+      "digest": "a78b130b2d3fade95c95c840b6e57d82c5084c3b413f1e4a253690a16ad2edcd",
       "tradeCount": 0
     },
     {
@@ -5770,7 +5936,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "43985d554a4836d37ce5e6e7251cb9154f2d7d1d840ce52c1e99becd366cca19",
+      "digest": "f22de493202ac00bfe216a55eaaf333eef0a01a7bd823f79d7adbda0d14ed000",
       "tradeCount": 1
     },
     {
@@ -5815,7 +5981,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "131dd8a8f2c0e4d51900d518aef728dd8dc069fb96f525c3d6c1a20c2f5540f8",
+      "digest": "365548e54c724340c490664ba299cc7ccc6f6b54c20a83acdb6e01835818911a",
       "tradeCount": 1
     },
     {
@@ -5860,7 +6026,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "21a868c85f9b4b97f0705104fba3de2badad4af4bda32d0a334d20b3e410ee0b",
+      "digest": "97fa054956e68488ff16df37d82f913e9a9dbd8687beb3d5de6469d369b3f144",
       "tradeCount": 0
     },
     {
@@ -5905,7 +6071,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "7221a6074c509a95372cfead4bf1b8936d49e4f85fd33fa3edab93d58932626c",
+      "digest": "009b8d1d24d86e42d3863db279ac64f9db7f16b1e7400a80bcd917e75aa171ab",
       "tradeCount": 0
     },
     {
@@ -5950,7 +6116,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "66e946c54cfb793b08dfe3e3dd64392f93ec196e8830335cdef1ad0072fc5ad1",
+      "digest": "19943cfe85579c5152bdff170b5ec7fbb9d2d079b385f84027e8b25432589e40",
       "tradeCount": 0
     },
     {
@@ -5995,7 +6161,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "83cad2bfb7e03e3b690af66f9852b9a478c127683192af5497b839046edca455",
+      "digest": "7723ed8d26b1485f2f8efbf5a96b8e5b26ec71165148c6451d5daf78c70ccd96",
       "tradeCount": 0
     },
     {
@@ -6040,7 +6206,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "88113bc43746be4d260f732abe864244f5f35a3b5efde28c23b53fea57df1555",
+      "digest": "8237e508a94c30603365d2f45a8c87980658f6969a40eae9863da5db77b6c974",
       "tradeCount": 1
     },
     {
@@ -6085,7 +6251,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "92e00f95e0fa245844fec732d8f3ddbb751630a83cabc7fc75a2fabf97cbbe67",
+      "digest": "bb0b7ac29b84be23ece5492d5b9e6ea8cb4d66d4834d542b311d0110f4e8720b",
       "tradeCount": 0
     },
     {
@@ -6130,7 +6296,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "b94f08edc3fc03bd7d1e3603ed0a1712c40a39e60520898cf733cc4f3f96e203",
+      "digest": "63d9e9a50390d50424f2b0bb996566fa824ca710d2299da7bd4662cf06cd43db",
       "tradeCount": 0
     },
     {
@@ -6175,7 +6341,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "2cec416844839d09bf5c4c5a65de0a1e0ac7420839e62805f92309393cf67dd1",
+      "digest": "1c20e45420bfcc8c530b164dbf01f0810436ab9a9389e3d217ee8608c663a4c2",
       "tradeCount": 1
     },
     {
@@ -6220,7 +6386,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "94455056def81b3f8f6cd4afda00e5f4da4cf12b37f0b74d583cf6cb1e4dd589",
+      "digest": "3794328374fd5a6d8ee78f872f893cfab92441910528ae119faf89db14d86ef3",
       "tradeCount": 0
     },
     {
@@ -6250,7 +6416,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "55664b531117d3f9a19b719c6cc8f63e3d774d732a8f7e531dbe687932e5c674",
+      "digest": "66a55dd1584243e45eb65d84073b917924ab59dafdd37d56b5bbc5b9e8145232",
       "tradeCount": 2
     },
     {
@@ -6295,7 +6461,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 44,
-      "digest": "82324b489615be819647058484bc265e66dc8ef8627d9efbde6377e1674b6f9f",
+      "digest": "ac4451b30ac3edb08738b06d7ef702c2ed59ab863e3afc8bf5ac4f3c58cd5b4d",
       "tradeCount": 0
     },
     {
@@ -6370,7 +6536,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "a503f93ecf6f288f3842f94bf7060d2aaefe2a21bc2ff7148dbbac060b266576",
+      "digest": "e1481e5b7434eac90a1df9e18eec26663a2aa9d8b7da92ef7b3c3f3fc8a51b1b",
       "tradeCount": 0
     },
     {
@@ -6415,7 +6581,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "13eeae78fd077fd331011525e48b53aba97bbc4983262f83713ff18106e7d848",
+      "digest": "d4ce5bafafb8581569627127ff45d94e2c87d2b6d3fcdcc8e458c7c126d6a384",
       "tradeCount": 0
     },
     {
@@ -6490,7 +6656,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "1876d40cff328b9bcced65b83d3eda9ef5a2ccfe16d90548770ad1f98d60fcec",
+      "digest": "fd535e31d9d09aae981589258ca475143548184b51aab8f2ddb1b1e0423405f1",
       "tradeCount": 0
     },
     {
@@ -6535,7 +6701,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 45,
-      "digest": "7dae4291c791ce40bec8c56134e90abfb9245f13f799060cf129d36c65f0b7e6",
+      "digest": "d55bf23532da009c8625fb1537ffd3b42704493b96f0f230e80547632328eecf",
       "tradeCount": 0
     },
     {
@@ -6580,7 +6746,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "5ac3d07b6bd159d1d7761a4957003b012711cc63b938f440a2abfade4e77eb7a",
+      "digest": "436755c48a7536fb22c181cf5d36bf73670c42c6153da7f942392c62839af7f9",
       "tradeCount": 0
     },
     {
@@ -6625,7 +6791,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "eb4333aaf0349e18ccfc400a6bc0f251b4209e7e237a6b64120c76bf539a45b5",
+      "digest": "46fc9bd9eec9c1857c97be05ea66a09b289ff654d4345abf14ccbb71abf57dd1",
       "tradeCount": 0
     },
     {
@@ -6670,7 +6836,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "37b8d14eda87949f556e4f3815b58d568ce702ab8c192abbfcebc56f1e2adc86",
+      "digest": "19e8e1a1093805100596e376512712c0168f05717055f4b93fe79763028fa6ac",
       "tradeCount": 2
     },
     {
@@ -6715,7 +6881,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "f8cf1e5e32d29665a9b96a39182943871a2164c65e08fa8044db7eff01478d4d",
+      "digest": "034378ce52e7fa9f549d8e999127db290413e39ece928136db2caee8a900133a",
       "tradeCount": 1
     },
     {
@@ -6760,7 +6926,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "b26c98d313eea080fd313f498325dc7d80072b3cb3b2044d282c197a5408caab",
+      "digest": "d18a9362acd3c9402298b973ee98791f606d815de0d0e519e44f82fc8fb1f5f3",
       "tradeCount": 0
     },
     {
@@ -6805,7 +6971,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "d0af4bd4f8cab816ee30b45123e7bf8c6621ef0059577e52a5ce0d2ce1360eeb",
+      "digest": "07ad73110d0f5525d1dcc4158d5ffda98c60b0c7b07c4de68208c0940b1a5661",
       "tradeCount": 0
     },
     {
@@ -6850,7 +7016,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "5f89e55ad2d9909ae8d57cdcd6cd54a61afbe8df151586df200be02e5ed8122c",
+      "digest": "24168eb3fb96fec7c1a7504344fa2bde21fbecb3fe075075945767cf08c9dee5",
       "tradeCount": 0
     },
     {
@@ -6955,7 +7121,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "284ce40f7edd3c98fa1aaa84e683b7a50da9953603d03420563a2702a994be00",
+      "digest": "592e51bb32d4fa93eb8fbaa3d3a9a72a1e2dc0230df85de87f474aaee32c32df",
       "tradeCount": 0
     },
     {
@@ -7030,7 +7196,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "71bd1f42ae2ba4e5f99fc4c38c4993fbf2053274f99ff095c4f213b6b401b2b5",
+      "digest": "e3a1a6bdffab447e09e40a667c964eed646c41d58c8b18bad9b13d4a3ae6d750",
       "tradeCount": 0
     },
     {
@@ -7075,7 +7241,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "169a9aff77ea1b0500c606f79a2ffc27f96cb9e22d5e6fa88fbeff4aa4c8d36c",
+      "digest": "374132c4c0da34438a7cb51b4b53f9bd9825173aa8fd2497fc3bba3cc0543e58",
       "tradeCount": 2
     },
     {
@@ -7105,7 +7271,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "5b7a892b5651c01212506c980f5c52c90cb201768ac46b14978d47bbb3790bba",
+      "digest": "94b0d5bfa6b6bb4c2554342abe029aec02c16a8c40fc928debf1e39c652eb99f",
       "tradeCount": 1
     },
     {
@@ -7150,7 +7316,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "3a16d3bf94ffc1f9e1b72ff3c0a79dcc960ae726331dc858a1a9fdb45fed8fa5",
+      "digest": "8b8acca4e6ca4a19716e8f8650ab492945657bb1b8e9a47612dedcb01153e0ce",
       "tradeCount": 1
     },
     {
@@ -7195,7 +7361,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "f6e03077290cdce4b3f00fb40555a2a26958dc033b0170f664bb4d1dcca83245",
+      "digest": "5bad010320b1dd85635f82c2aa1f84a05256c7e950aeab4fe1a43e2a3dbb2ecb",
       "tradeCount": 0
     },
     {
@@ -7240,7 +7406,7 @@
       "empire": true,
       "firstTrackAge": 20,
       "trackPoints": 45,
-      "digest": "0b7f9a9d86fde0bf1cefe8be624752ea28e8f2bdbaa92121334febccbe2f8dd4",
+      "digest": "0900ce6fd55636cb0ff4e9a1e2aebfc45774e29c59ae4c42c4ba7c3f175d4478",
       "tradeCount": 1
     },
     {
@@ -7285,7 +7451,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "70b59498ff590c16924347ca2429406b229715e72ed93fc8a199b658c91ec44c",
+      "digest": "027e2441d3912980e1b14f34b1cfd5c5e77ceb3c1177a8129e007b1a6a1de001",
       "tradeCount": 1
     },
     {
@@ -7330,7 +7496,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "d72e906bd41f845f694261aaec188709f41ad3e7e3b134ba7970c990c7b5ddbf",
+      "digest": "d248099b45f217783b13b0a16b4cabc09ba28334235e5762a3aa9775a0c3cab6",
       "tradeCount": 1
     },
     {
@@ -7360,7 +7526,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "9a012dbec1e7c2910de87a9e759b22520c81bfe78cf13a803e227cb92bed1cc7",
+      "digest": "cbeffbbc8db7ac8ef3ff4a2eff8b8f4b9de52a2b4a7fc2189a8b193e48b3452d",
       "tradeCount": 0
     },
     {
@@ -7390,7 +7556,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "19c00db5a7a917e90f2792dec327bbf13f438811e82f4095ebfff557e1fc38db",
+      "digest": "76390d90ea1e907e3778e36a02e426788d0fcf52466fbcfd8090da89f7e42881",
       "tradeCount": 0
     },
     {
@@ -7420,7 +7586,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "5521b5b84a9649096ecd8276af0b271b15b282b8b56a678f1f2236c4b48a63fe",
+      "digest": "14f2b38efc510e2d1af9f40c5384ac14e0c500aa7c025e14c60eb8e451bf44ee",
       "tradeCount": 0
     },
     {
@@ -7450,7 +7616,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "ddd43c30054ebc14df62305c486b8a6d99575b29b445fe026332e24fd1f09bf4",
+      "digest": "7a9c45e9d4b6ef2ec86d2e159b672e401d027150d58025c0f01a22cb6732450b",
       "tradeCount": 0
     },
     {
@@ -7480,7 +7646,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "fab95a45b9f949f381ed317d3b45a446d3d6bba368f0bbfa617c368d65282595",
+      "digest": "bc37e19607af7712603e07a2da3c0ade8df13dfb4a0de32a1bbacf8129ad885a",
       "tradeCount": 0
     },
     {
@@ -7525,7 +7691,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "1dccf534ab62fce8f4580bb04bdfab42c1dac72eefc082be275e4c9cf0d9ce22",
+      "digest": "5df4f1b3e9813eb6f4ec94ed532a046760bed525182115c3499c77ba3629553c",
       "tradeCount": 0
     },
     {
@@ -7570,7 +7736,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "ef4c24f70acdaf9959a33c3f92de8a92bf498e18890d9e7f924375c9cd5150de",
+      "digest": "6c0f9d96641956d0a4962a2ab4afcad9040480ef7888a9e05ce368c10d4b57e0",
       "tradeCount": 0
     },
     {
@@ -7615,7 +7781,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "0613fc5a6acd968fa2dabb17120fc3105fef45fc5b6687b65a5096b3ce151b7d",
+      "digest": "6627969bf2967fdd34377d7e4015bae3bf79fecb106f1177b84b51bf7eb8b1fc",
       "tradeCount": 0
     },
     {
@@ -7660,7 +7826,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "46e5bb49a992cf3c791a5948e73b5d9a75df7c3b02a61700d263f2fea61363f2",
+      "digest": "94db288319c290992e78085fbc304ae53e7d99cac82c1e0675eff5968d6389a5",
       "tradeCount": 0
     },
     {
@@ -7705,7 +7871,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "112c3ef7966b293392ec22034a7b3959c504eb4c9bf4c13dce67d43d2c2758ed",
+      "digest": "3baa6760dd750d91f7535d41b28a6cbf295fccf2dbfd3b6e8c83fe364061395d",
       "tradeCount": 0
     },
     {
@@ -7735,7 +7901,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "9aa4a5c1af0ca8a69bdea96186197da75ffb9d0cf3aa4420be602595306fca60",
+      "digest": "fb3380148ecf5dbb304d20303529341de6f5b6d61bb92db4f5ab2a86aef359e6",
       "tradeCount": 0
     },
     {
@@ -7780,7 +7946,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "2e132d53d076bb6683a40b8b2d9f93b07e8bdcb89077956679aa71f815428dab",
+      "digest": "390c31d2042f7402c5718f02374abcad86c3b4d4ea46772dd02345d296643e0c",
       "tradeCount": 0
     },
     {
@@ -7825,7 +7991,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "992a0bfe010b5a9aa30b89b91daf79369b5a6844c88dc263a9369861b87aead7",
+      "digest": "57a130eebdd1630ed83be2a6d7dac83651fe018b4231954b50185e97396916ed",
       "tradeCount": 0
     },
     {
@@ -7870,7 +8036,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "7b54cf5b1c8d1a840087affc8942340b9a855c2dc09d311fa85b4a67d3af8c58",
+      "digest": "67703441b5a8c1daa68aa559a12d13ca0aef60b94042ecee1635638c30f3e519",
       "tradeCount": 0
     },
     {
@@ -7900,7 +8066,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "2f77779afbf8e63c76b5baaafb77e47c1719d00ac04771ede5ea84a749fa6397",
+      "digest": "5de4ab2333632df7536670c3eaba8b96161a97ebc89d839f20e85a5ad8dbaad7",
       "tradeCount": 0
     },
     {
@@ -7945,7 +8111,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "f0e9c18717e5364d644eac24c5d219382af497a66a32ac61ab05427f140682e0",
+      "digest": "643b50ef1c4a9138c3ac842f8d2d7a978c0ad75125a226b40c3f894463f70af1",
       "tradeCount": 0
     },
     {
@@ -7990,7 +8156,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "79befdecfb66f0b56a3de3bbb2215b578df0a284cc4ebf63bc14b658638d8782",
+      "digest": "8188d7daf6eb7611f53590ee65c49d315af0cdb4faa2d155869767514e399caf",
       "tradeCount": 0
     },
     {
@@ -8020,7 +8186,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "8743bd0cc091f3ed2cd047bebec5b2d0fc851d7a8841729868d6b8ae82dab0b2",
+      "digest": "3f97ba0fc9f703188ac1880b6508fc7cb78fe4bdbd83d160590589f5625ebcf9",
       "tradeCount": 0
     },
     {
@@ -8050,7 +8216,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "b79fdc096e83b4c9ae8102bad86944142f6a57d45a51f85284478dabc34385c8",
+      "digest": "d60adec39f8c01df84ddc4fe7f69bed51914f404ee987d7a523cf4a1b5188e20",
       "tradeCount": 0
     },
     {
@@ -8095,7 +8261,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "5a906c100f18c79dd576312e550068bc51f4ccd75e988cbcf2c9ed9405ec370e",
+      "digest": "c7193fb3cd6f6eb76e4ec236bac83c149085a575f76f97901b1d0821dd52b7c3",
       "tradeCount": 0
     },
     {
@@ -8125,7 +8291,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "85e32dad45a7c5a41ea6ce14ccea448ffdc6bfb679f0b82f8d5636e7988c7404",
+      "digest": "986c759749ec117fbe981b5567c140cc88e32273d5e5e833e957df1c5557a1a4",
       "tradeCount": 0
     },
     {
@@ -8170,7 +8336,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "706387373d6c42868fd9232caf8b0900f3f5fb340945144c721f8ad6fc84f37f",
+      "digest": "e732e340ea309827ddbe53c436cdc926aab3c77584d8c9a465ae58ca0e008b39",
       "tradeCount": 0
     },
     {
@@ -8200,7 +8366,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "6333079ebed26850185153bfebb584594b084c4cdd78f2f468b90a690da0a2c3",
+      "digest": "0b618f47102da37d3e72e4268ee2e9710fb59097dd657d7c37d275fb7160937f",
       "tradeCount": 0
     },
     {
@@ -8230,7 +8396,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "ec4f1616c751c8cc963ba2fa48291425c75fbc2e86e3a15cae4d56d94d72d70c",
+      "digest": "dc130e8c1e3c5ecbc5d59bee1af70dfed3e59880e8376cc8b254ac729a495708",
       "tradeCount": 0
     },
     {
@@ -8260,7 +8426,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "7fb3d64892f48fcf7b7aa1f8c543d4eb3ed71afc3f8162146ff7eac60b7b6c34",
+      "digest": "506024b4fa203a3ec91c5df532269d5625b93b9432f8a5fb4ea45a2b2affb162",
       "tradeCount": 0
     },
     {
@@ -8305,7 +8471,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "4c7ee83309cea13972cb699bca17a7b90a46f1e1791ede823db944c17efa6641",
+      "digest": "8ed7a8720da8da50e73b373cc676f190acc477657df240b12b3fa8b399e93db5",
       "tradeCount": 0
     },
     {
@@ -8350,7 +8516,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "726606f7c426efa24991c8006279d8e473b80c7e5a9323122ee504a15e951c8b",
+      "digest": "e71f230f039dfbfbbed82fc9699eae4616210466824fd9e97b923ef3c5d2f1ba",
       "tradeCount": 0
     },
     {
@@ -8395,7 +8561,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "06949d13d73e9797e5a648faef6739d2b0a5361b61c6597cb496c0d5ecf94c16",
+      "digest": "5b963324f0e2557a2d935a7125a87c831194264c347df197dbbf5f871dc5a439",
       "tradeCount": 0
     },
     {
@@ -8425,7 +8591,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "a6f3e96693617131062fd1a1a930fab34212b6d2ceb2c03e01ad604baed72c29",
+      "digest": "08ceaf67eeee45a3c20fe98ce33506ea75337db08fafa9f6b857820087d6a4dd",
       "tradeCount": 0
     },
     {
@@ -8455,7 +8621,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "0a29d8a6bba51fb130b4079fb7160630c1c7f197b98a9a3e9a35c577278ba721",
+      "digest": "1d96e9e94b5b374c1515803d19377cc989a740aba396d63eec052e74a63093ee",
       "tradeCount": 0
     },
     {
@@ -8485,7 +8651,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "ac2677b7d4510114ff1f782bace82941351393e5ba5e2005fe9ba1cddc0ed6a8",
+      "digest": "5f6c5941f6e93fde745b66fc24206b16c6c21f2f99deb885e4e3d736cb6e431e",
       "tradeCount": 0
     },
     {
@@ -8515,7 +8681,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "81a369c91d3cbad8e4955d95b2d23db2c504be1731258dc66e8bdf50b53422ae",
+      "digest": "7e56c735581aec1228014002b2b5b259825e6edec3670cd8a641622ea2323da2",
       "tradeCount": 0
     },
     {
@@ -8545,7 +8711,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "59e86f6534a8cab755643e6bc0d3e2920c94b1a84a236ae3170f2c949f548555",
+      "digest": "710e6492dd64cb2459bdb678d495a7c43b78eb9ee19052b43e18ab6c2dad51c9",
       "tradeCount": 0
     },
     {
@@ -8635,7 +8801,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "1c7b854d7623ac01ed481035c44e7c5dae7ded61108b0ff0df37d5688e692b97",
+      "digest": "7539ca62370f9a2985fbe37ff06de470e03e7c1da87642c5a904703570636b35",
       "tradeCount": 0
     },
     {
@@ -8665,7 +8831,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "7674cda71245c32f4b8c2d1f75e63dceb7f783ccecc1423940ef7729d86804f8",
+      "digest": "f3cb470b5e3a33e908a6da90e5d6f3d505c71d27c18e0c63f2f61c69bf403c97",
       "tradeCount": 0
     },
     {
@@ -8725,7 +8891,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "98001ce734d178535e4711b7b5b43ac654b7ed03d45341d16d841710f802dbcd",
+      "digest": "bafbfed7b9479fafbe9543db2e902fb05b86febd314e08887cef070f7a734237",
       "tradeCount": 0
     },
     {
@@ -8875,7 +9041,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "871fab70ab5886f3c88b71b55152a389172cfaaf5f5572031e585293c15d906d",
+      "digest": "308eb89f68b29f4e03afb26bc360a6eae40a163491e37f59a15e7ccb766e52ef",
       "tradeCount": 0
     },
     {
@@ -9745,7 +9911,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "0ce72da70c6878a39c9c2846f6d617645270b5a1f70a0392d4cc1bf27f4b0d37",
+      "digest": "a1e6498c09ff9ebe6d27eae082ccf35db5374e6edc9fe2414b637df51962fa64",
       "tradeCount": 2
     },
     {
@@ -9775,7 +9941,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "7f4040ffb46c757ec910fa5e4a6a011fd03aeff01eecf9b68ec9fd67209d8eb6",
+      "digest": "82fd7259ca9f9de61552a886c8b53c95ca62f74f1f76b9b77dea6bac04ce4ace",
       "tradeCount": 0
     },
     {
@@ -9820,7 +9986,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "29d32d0b8d8abedafecda320a70851ec7403e195a1d6b893755079b4f81c8671",
+      "digest": "dd99c9abff28f883c64c8232a18b5d01cc2d45871d321abec7efd8835bc21500",
       "tradeCount": 1
     },
     {
@@ -9850,7 +10016,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "c1c7ba9b654c03a63268e61dbc32840c236db3dc9f381738108a44b2fdfb7264",
+      "digest": "6d9741c078ac1bacdb7a562129e5763c2c0649f023a4b7852ce6a098b86675d0",
       "tradeCount": 1
     },
     {
@@ -9880,7 +10046,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "5dc4ccea80a9933073ed644dcc59a2c89d7372393e063a6862ae7cff66860096",
+      "digest": "83d0f35d2cf138323a6b54e2e53e17c3c656cb09cc90770627585a01ff843bb6",
       "tradeCount": 1
     },
     {
@@ -9910,7 +10076,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "775cb96aa9f1e5fef052cca6136ed975d9407375c077064e8da5f2d1bdd7982f",
+      "digest": "1813c0fb6423451e7d422235ee0d379d9fb9f560b4c761478689be4113b88044",
       "tradeCount": 3
     },
     {
@@ -9940,7 +10106,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "3ca7dedf735f5797938486e9a378b626544ef04a420d0a9f09cacfe5b87e15a5",
+      "digest": "f169fa443edf7f5f56860344712bd3c4c74d8eac9252ed5ba894e90503b4d497",
       "tradeCount": 0
     },
     {
@@ -9985,7 +10151,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "0788cd52c5a368029ded77e321f05bda62d5d2bbcd90bd0ae98949376e0329b2",
+      "digest": "2b4d31a4ef9ade8c0c15b3c377a6661ab44e38a64df919773e99ded8ac62422b",
       "tradeCount": 1
     },
     {
@@ -10015,7 +10181,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 52,
-      "digest": "52318d664eba0c904cb3c67f3b571a88b0d32936cccb4424cb02c9833296b2c2",
+      "digest": "7e7cc2dda9415c00bf28c73f3e44cf3cb0148801bf457bbf488d5d9ca5c3a438",
       "tradeCount": 3
     },
     {
@@ -10045,7 +10211,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "ce75d7c52637d0df80a0e933a3eed585a16fe2d3d7a8a08c9eb30645bed876ee",
+      "digest": "66e8cf95f021d4d555d449cb8cbb5836985caaa1742571606bddb4ed5ccb6359",
       "tradeCount": 2
     },
     {
@@ -10075,7 +10241,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "14f441f26d9e7b5df32a22ab3bea6563d8d73dc152aa48c83f02138602f49ca1",
+      "digest": "08153601683306dc9d1a05a9ff9b62752748dbf9caa17fb03e2966e3cd2e0db8",
       "tradeCount": 1
     },
     {
@@ -10120,7 +10286,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "0c2ef916963d21cf93c35f875696497d944334941f3b536acd5635a12d259658",
+      "digest": "7ac4110d81f304359b19e2f40ed8861a02599bccb43382c11968b59f55bad094",
       "tradeCount": 0
     },
     {
@@ -10165,7 +10331,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "f6671f83542d68dbb0a3269821764b7ca403b16eafef5626f48bde798cfdb666",
+      "digest": "4f43299ad9e61572030ccfcd05d0fcb0eef2e84167aa2a48d0e8b01b0f2b7535",
       "tradeCount": 0
     },
     {
@@ -10210,7 +10376,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 44,
-      "digest": "1b8885793a0a6f5d1b4240a672c9ab6074c8a119dab961cb8b6c5984161623bd",
+      "digest": "107df39366cec767b67875f49106670f3792a6829e63ff1bd24c45b05b81b7e2",
       "tradeCount": 0
     },
     {
@@ -10240,7 +10406,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "196579c5d2053e56ea39e2b55e3fd701180b4b831900f8c9280e052e90608c9a",
+      "digest": "dcd4fe95b473c466ef1ae9be9f402bce5975bf9a404c48d3bdeba6c761705d22",
       "tradeCount": 2
     },
     {
@@ -10285,7 +10451,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "f2448bd3d0425dc7d27e0d46c70d3900253ee3dff55f47ed9f17b313c3cf4830",
+      "digest": "fee5d5513b3aad4965e63c29ad9229ff0abd7e2369bf1db9501bca9743958fef",
       "tradeCount": 2
     },
     {
@@ -10315,7 +10481,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "b5142121211a7b67352d3b347983820e186e2bd6355c2c90d8c4ca04a69b5527",
+      "digest": "160ba67b4b0abcb8a47eca0b29c25f40ae89d754ed74056317cc631d26672c2b",
       "tradeCount": 1
     },
     {
@@ -10345,7 +10511,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "aaec601a529a5152c78be1f86edb47b7beca7b6ba52e1a2586649222b02c88ba",
+      "digest": "4d9749deae7ab426d57a0660318f202c94096882893dc56b3f9e168efc081281",
       "tradeCount": 1
     },
     {
@@ -10390,7 +10556,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 50,
-      "digest": "8905933941cb369b9fb783f147e0adc7f04e5409e0cd54fa71e1808584d3cbd2",
+      "digest": "55d6e02ee52d0a1f0df13a41c55c1b70ffc5dc9b8b191bd3b71b8554bc272ba7",
       "tradeCount": 1
     },
     {
@@ -10435,7 +10601,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "7d9c2236ca3138cba6ed3a0531b7f533ce220fef90aad623c6d8fd44615570d4",
+      "digest": "4d9206b8b8520283252fbfd9cb229511b43f0b25b22c51c31b9bdcefc12e0c9f",
       "tradeCount": 2
     },
     {
@@ -10480,7 +10646,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "8d11d0f742c09882aeb0920236bc41759bd3e1ffbdd349bb44090401ad60e805",
+      "digest": "7036b6566ff9c655e29d4fb3b1df70bd595f2ef1aec7b7762d56eb7d73bc9881",
       "tradeCount": 2
     },
     {
@@ -10525,7 +10691,7 @@
       "empire": true,
       "firstTrackAge": 20,
       "trackPoints": 45,
-      "digest": "f8510c98ba3b1e158595a3064e2833f7ef5177cebf9eb9a18ea08ff906065fc1",
+      "digest": "e3ea804d4936f97f1f75697f309ceb2c5f1265e8d091274719ced4a642a76439",
       "tradeCount": 3
     },
     {
@@ -10555,7 +10721,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "7b4ca9b07e3ee286e73f46f308517c754672020658c507f3f8904942d28e3abc",
+      "digest": "9aece06c327cb43652b980c31c9bf691c8b288464fe10a3d88c81609c76a60db",
       "tradeCount": 0
     },
     {
@@ -10585,7 +10751,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "5c57c3e595ec2e8a8c01da01c87ecd52d08b3f4e826a4ac4398bfe4154fc9a5f",
+      "digest": "d0d38fba9bc830d826d04019362ddaa53c68c5ef386a994139c8ef24dd8195bb",
       "tradeCount": 1
     },
     {
@@ -10615,7 +10781,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "a2902f24d8e7a1b6e0875690b932cffaa565636d72d45e50f01a84afc1189ae9",
+      "digest": "2cad188de2d24d353e3a8142969f616130d76b9f6d7ac359a987052ad5af725f",
       "tradeCount": 2
     },
     {
@@ -10645,7 +10811,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "5f0e5d30d5b273ae03037a4d14531f325d0dd1743035a29f83154747bee5890d",
+      "digest": "c10926096d537b10c283be058f4ad14020aecd0094d8280f53b325dcd99d7171",
       "tradeCount": 1
     },
     {
@@ -10675,7 +10841,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "da9d0622cde1c83942dc3233bf325ea729c7772919322c04c0a181df83f4e5a3",
+      "digest": "27098c1a3e83855b72d3a9a45c7eff44e69574124856deb7c1b47a11d1548a3f",
       "tradeCount": 0
     },
     {
@@ -10720,7 +10886,7 @@
       "empire": true,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "79e68ce71f618eb40534655a3620540340d44a46c91e090a99791ce49151925d",
+      "digest": "d27b8bc8fe8461b5c41d27341f4241d17d05288cc494eddc2ce4741729257424",
       "tradeCount": 2
     },
     {
@@ -10780,7 +10946,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "87b321d3de2332bb8dc8ff20bd94b3d23ee834416e541d7ce6abd1dc8c8cee0d",
+      "digest": "2bee05ba9980573d92dc5b38a3664103165c1e153dd2aa3cd0a509ac43489dfb",
       "tradeCount": 0
     },
     {
@@ -10810,7 +10976,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "a1ae95ba5af501c5b0d5851738a61fc3373eb642a6304ae4a493f911a36123e7",
+      "digest": "e6d1eb94ad7e1bd7d39ed65d740c5f4aafda2e87e45cc1f0b30818d889885470",
       "tradeCount": 1
     },
     {
@@ -10840,7 +11006,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "d77be88bec1dc4532365532c3cffb80c6aef0df2169d5c04ee5a8eff0fc90ac4",
+      "digest": "08dd09712d1caa2c0416409244f3e659ae6b9b9e9a7f62b104e6f2931f486070",
       "tradeCount": 1
     },
     {
@@ -10870,7 +11036,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "0d34024ee5a4c3265f2aecc5687d6ab8d323cac781eaccee798153ad4bde644d",
+      "digest": "dd691b4dbf451fcb6fb3baf7b36abfcf706b5556b6208247fc6da06a3406ae15",
       "tradeCount": 2
     },
     {
@@ -10990,7 +11156,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "bbcce82b25a3dba0110e82f32198f6efa081381683d4decb2fb5e77488cdca22",
+      "digest": "c1d0dcd57425573fe3c3ff28a26691a2e12e4e7e99b5c471476cf1f0ad20715c",
       "tradeCount": 0
     },
     {
@@ -11125,7 +11291,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "dee7a6e3f469ebb80e25b5227436844567c843b7c673ca271fd4d574e899cfa6",
+      "digest": "667e4992e831645536ae301d14be6874d6238c157893503988182e63c8188a56",
       "tradeCount": 0
     },
     {
@@ -11230,7 +11396,7 @@
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "9e3407d43198bd6405ebbd91cb4bb70c88a4c1d35e69ff61eaa47b9ab5f728a8",
+      "digest": "b36a66b0090e0832585501f90d6c5d1347a1911c2c01946b7de1c1753bc42dbb",
       "tradeCount": 0
     },
     {
@@ -11365,7 +11531,7 @@
       "empire": true,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "09aa83110d12fd8a43f487954b82a53540f030e3b3ef4a1b08bd96e0b41f6df4",
+      "digest": "42f79d4f6d05c10e7362ed361445b38cbacfe264977843a88bcea49b263748dd",
       "tradeCount": 1
     },
     {
@@ -13834,19 +14000,19 @@
     }
   ],
   "verification": {
-    "verifiedAt": "2026-12-25",
+    "verifiedAt": "2026-12-26",
     "codeBaseline": "source-sha256",
-    "parentCommit": "cd3fc7a",
+    "parentCommit": "03cd492",
     "ageEnd": 70,
-    "command": "node tools/audit-balance.js --out /tmp/cashflow-antigravity-balance.json",
+    "command": "node tools/audit-balance.js --out /tmp/cashflow-round2-current.json",
     "sha256": {
       "js/data-careers.js": "84018a0bad3e86ad9a0154ec6e3a929b7b6cb170838804f78124dcd503cc674c",
       "js/data-board.js": "0a0cb46368e5411c05a74b9e287409dcbf23c09187c8def59b76004177456b65",
       "js/data-cards-101.js": "732a4c7d80083418ccc09bf7a23143ee8a094a9a71d005a5298f30676d9e9988",
       "js/data-cards-202.js": "bf654c1d2fc334573aa89d7ba1dfb47966e79a654cbf3ec714ec77a1c4009fa1",
-      "js/engine.js": "aac63648c76f0bb1a06b3ed62669378029fdae6087f854f215a586b003570776",
-      "js/engine-actions.js": "a73a149ae21f776d576992776cb38caccb302ab66f5658f3e401da95c495baf7",
-      "tools/audit-balance.js": "efcd0ed863b3c2ad36133ac776cf7b2cc3500eca1b6a94c1d6e9dbdad6c8645f"
+      "js/engine.js": "359570212da01a287303ec56b28c796c04efd0f220a7f792d106b63c29fee875",
+      "js/engine-actions.js": "75b2ef0315458a184c85cef2ff5b91e33c33308caeb58313af1c6b28bca1b904",
+      "tools/audit-balance.js": "3355d6249d7e757b6c7d02a310a0ebc97385a28565bc4fe2b0592c01dc53d69e"
     }
   }
 }

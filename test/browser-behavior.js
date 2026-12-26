@@ -391,7 +391,9 @@ window.addEventListener('load', function(){
     window.UiGame.onMenu('loan');
     ok(q('#modal').textContent.indexOf('减项目融资余额 ¥700,000')>=0 && q('#modal').textContent.indexOf('抵押折算金额 ¥500,000')>=0,'贷款面板按估值扣项目融资，展示真实权益');
     window.UI.closeModal();
-    var opt=A.marketOptions(g,{kind:'realestate',prop:r.nm,price:1200000})[0];A.marketSell(g,opt);
+    var mN={kind:'realestate',prop:r.nm,price:1200000};
+    E.setPending(g,{type:'market',card:mN});g.pending.impact=A.marketImpact(g,mN);
+    var opt=A.marketOptions(g,mN,g.pending.impact)[0];A.marketSell(g,opt);E.clearPending(g);
     g.turnNo++;E.setPending(g,{type:'opportunity'});window.UiPending.showPending();
     q('#modal [data-property-market]').click();
     ok(q('#modal').textContent.indexOf(r.propertyId)>=0 && q('#modal').textContent.indexOf('¥840,000')>=0,'挂牌显示原房产编号与本次融资金额');
@@ -410,7 +412,9 @@ window.addEventListener('load', function(){
     var E=window.Engine,A=window.Act,g=window.Game.g,p=g.players[0];p.cash=2000000;p.energy=100;
     Object.keys(p.assets).forEach(function(k){p.assets[k]=[];});
     var r={nm:'挂牌住宅',cost:1000000,dp:300000,cf:1000,rent:3870,share:1};p.assets.realEstate=[r];E.registerProperty(g,p,r);
-    A.marketSell(g,A.marketOptions(g,{kind:'realestate',prop:r.nm,price:1200000})[0]);g.turnNo++;
+    var mO={kind:'realestate',prop:r.nm,price:1200000};
+    E.setPending(g,{type:'market',card:mO});g.pending.impact=A.marketImpact(g,mO);
+    A.marketSell(g,A.marketOptions(g,mO,g.pending.impact)[0]);E.clearPending(g);g.turnNo++;
     E.setPending(g,{type:'opportunity202',market:{kind:'stock',symbol:'TEST',price:25}});window.UiPending.showPending();
     q('#modal [data-property-market]').click();q('#modal [data-buy-listing]').click();
     ok(g.pending.type==='market' && E.stockPrice(g,'TEST')===25,'202 买回后保留同时抽到的行情卡');
@@ -1199,6 +1203,138 @@ window.addEventListener('load', function(){
     ok(p0.assets.business.some(function(x){return x.nm==='目标餐馆';})&&p0.assets.realEstate.some(function(x){return x.nm==='目标商铺';}),'企业与房产已完整转移至买方名下');
     ok(p1.assets.business.length===0&&p1.assets.realEstate.length===0&&p1.assets.stocks.length===1&&p1.assets.savings.length===1,'股票与存款仍保留在目标玩家名下');
     confirmBtn.onclick();ok(p0.cash===1700000,'重复点击买断确认按钮不二次扣款');
+    window.UI.closeModal();
+  });
+
+  step('AQ 二轮01与03：同时强平逐人清偿判胜与共有灾害约束',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AQ. 二轮01 同时强平逐人清偿与03 共有灾害界面 ===');
+    var E=window.Engine,A=window.Act,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+    E.recordQuote(g,'stocks',{symbol:'300999'},17,'测试');
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});pl.cash=4820;pl.energy=100;});
+    p1.assets.realEstate.push({nm:'乙可变现公寓',dp:120000,cost:200000,cf:600,rent:1000,tier:'apt'});
+    E.registerProperty(g,p1,E.stampAsset(g,p1.assets.realEstate[0]));
+    g.cur=0;A.openShort(g,'300999',1000);g.cur=1;A.openShort(g,'300999',1000);g.cur=0;
+    var m12=window.DECK_MARKET_202.find(function(x){return x.id==='m12';});
+    E.setPending(g,{type:'market',card:m12,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    ok(g.pending.p===0&&g.pending.amount===53180,'同时强平先激活甲的 ¥53,180 欠款弹层');
+    q('[data-bankrupt]').click();q('#modal [data-ok]').click();
+    window.UI.closeModal();
+    ok(!g.over&&g.winner===null&&g.pending&&g.pending.p===1&&g.pending.amount===53180,'甲破产关闭复盘后不提前判乙胜，继续要求乙处理 ¥53,180 欠款');
+    U.saveState();U.tryRestore();g=window.Game.g;p1=g.players[1];
+    ok(!g.over&&g.pending&&g.pending.p===1&&g.pending.amount===53180,'甲破产后刷新仍保留乙的精确欠款');
+    window.UiPending.showPending();
+    q('[data-sellone]').click();q('[data-ok]').click();
+    ok(g.over&&g.winner===1&&!E.hasPendingDebts(g)&&!g.pending,'乙变卖资产付清 ¥53,180 后才判乙获胜且无残留欠款');
+    window.UI.closeModal();
+
+    /* 03 共有灾害界面 */
+    window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    g=window.Game.g;p0=g.players[0];p1=g.players[1];
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});});
+    var a={nm:'独有住宅A',dp:100000,cost:200000,rent:1000,cf:700,tier:'res'};
+    var b0={nm:'共有住宅B（共有）',dp:100000,cost:200000,rent:1000,cf:700,tier:'res',share:0.5,joint:true};
+    var b1={nm:'共有住宅B（共有）',dp:100000,cost:200000,rent:1000,cf:700,tier:'res',share:0.5,joint:true};
+    p0.assets.realEstate.push(a,b0);p1.assets.realEstate.push(b1);
+    E.registerProperty(g,p0,E.stampAsset(g,a));
+    var pb=E.registerProperty(g,p0,E.stampAsset(g,b0));
+    E.registerProperty(g,p1,E.stampAsset(g,b1),pb.id);
+    var m34=window.DECK_MARKET_202.find(function(x){return x.id==='m34';});
+    E.setPending(g,{type:'market',card:m34,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    ok(qs('[data-sell]').length===1&&!!q('[data-disaster-constraint]'),'M34 界面仅展示合法共有选项B并解释为何排除A');
+    q('[data-sell]').click();
+    ok(p0.assets.realEstate.length===1&&p0.assets.realEstate[0].nm==='独有住宅A'&&p1.assets.realEstate.length===0&&!q('[data-ok]').disabled,'损毁共有住宅B后甲保留A且乙无需再选，市场解锁完成');
+    q('[data-ok]').click();ok(!g.pending,'共有灾害结算后正常结束');
+  });
+
+  step('AR 二轮06与09：关闭重放旧回调失效与精确1元输入步进',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AR. 二轮06与09 旧回调失效与精确1元借款 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'101',mode:'solo',seed:42,names:['回调核对']});
+    var g=window.Game.g,p=g.players[0];p.cash=10000;
+    var card={id:'dd-r2',nm:'二轮额外支出',cost:2234,scale:'basic'};
+    var locked={base:2234,extraBase:0,cost:2234,extraPay:0,mult:1,factor:1,kind:'basic',damp:1,lv:1,levelName:'L1',why:'',added:0};
+    E.setPending(g,{type:'doodad',card:card,cost:locked});
+    window.UiPending.showPending();
+    var okBtn=q('#modal [data-ok]'),oldDoodadFn=okBtn.onclick;
+    okBtn.click();
+    var logAfterFirst=g.log.length;
+    ok(p.cash===7766&&p.stats.forcedCount===1,'额外支出首次点击正常扣款至 ¥7,766');
+    E.setPending(g,{type:'info',title:'后续新事件',msg:'不能被旧回调清除'});window.UiPending.showPending();
+    oldDoodadFn();
+    ok(p.cash===7766&&p.stats.forcedCount===1&&g.log.length===logAfterFirst&&g.pending&&g.pending.title==='后续新事件','关闭后重放旧额外支出回调不重复扣款且不清除新待办');
+    E.clearPending(g);window.UI.closeModal();
+
+    /* 09 独立菜单贷款关闭后重放旧按钮失效 + step=1 校验 */
+    U.onMenu('loan');
+    var loanBtn=q('#modal [data-loan]'),oldLoanFn=loanBtn.onclick;
+    var snapBefore=JSON.stringify({cash:p.cash,bank:p.liabs.bank,draws:p.loanDrawRounds,loans:p.stats.loans});
+    q('#modal [data-close]').click();
+    oldLoanFn();
+    ok(JSON.stringify({cash:p.cash,bank:p.liabs.bank,draws:p.loanDrawRounds,loans:p.stats.loans})===snapBefore,'独立菜单打开贷款并关闭后重放旧确认回调零改动');
+    p.cash=1000;
+    E.setPending(g,{type:'doodad',card:{id:'dd-r2b',nm:'精确补贷测试',cost:2234,scale:'basic'},cost:{base:2234,extraBase:0,cost:2234,extraPay:0,mult:1,factor:1,kind:'basic',damp:1,lv:1,levelName:'L1',why:'',added:0}});
+    window.UiPending.showPending();q('[data-short-loan]').click();
+    var inp=q('#loanAmt');
+    ok(inp.step==='1'&&inp.value==='1234'&&inp.validity.stepMismatch===false,'借款输入框允许1元步进且 ¥1,234 原生 stepMismatch 为 false');
+    var b2=q('#modal [data-loan]'),oldConfirm2=b2.onclick;
+    b2.click();
+    ok(p.cash===2234,'精确补贷 ¥1,234 后现金恰为 ¥2,234');
+    oldConfirm2();
+    ok(p.cash===2234,'确认后重放旧借款回调不二次放款');
+    E.clearPending(g);window.UI.closeModal();
+  });
+
+  step('AS 二轮10：前缀同名隐私保护与行情/强平本人交接',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AS. 二轮10 前缀同名隐私与行情/强平交接 ===');
+    var E=window.Engine,A=window.Act,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['小明','小明2'],showAll:false});
+    window.UI.Setup.showAll=false;
+    var g=window.Game.g,p1=g.players[1];
+    p1.assets.business=[{nm:'保密独有餐厅',cost:88888,cf:1500}];
+    E.log(g,'小明2 买下 小明推荐的保密独有餐厅 ¥88,888','good',p1.name,{pid:1,scope:'private'});
+    U.renderAll();
+    var logText=q('#paneLog').textContent;
+    ok(logText.indexOf('保密独有餐厅')<0&&logText.indexOf('¥88,888')<0,'小明与小明2在关闭对手明细时不会因姓名子串匹配泄露私有日志');
+    var m36=window.DECK_MARKET_202.find(function(x){return x.id==='m36';});
+    E.setPending(g,{type:'market',card:m36,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    ok(q('#modal').textContent.indexOf('保密独有餐厅')<0&&!!q('[data-reveal-opponent="1"]'),'行情弹窗默认隐藏对手持仓名称与金额并提供交由本人操作入口');
+    q('[data-reveal-opponent="1"]').click();
+    ok(q('#modal').textContent.indexOf('保密独有餐厅')>=0&&!!q('[data-sell]'),'点击交由本人查看后可正常操作对手行情，不阻塞流程');
+    q('[data-ok]').click();
+    /* 强平缺口对手本人交接确认 */
+    E.queueCashDebt(g,{pid:1,amount:12345,totalLoss:12345,cashUsed:0,reason:'做空强平缺口',title:'强制平仓补款',source:'short-cover'});
+    E.activatePendingDebt(g);window.UiPending.showPending();
+    ok(!!q('[data-debt-handover]')&&q('#modal').textContent.indexOf('¥12,345')<0,'对手强平补款默认先展示交由本人确认门禁，不泄露对手欠款与资产');
+    q('[data-debt-handover]').click();
+    ok(q('[data-debt-amount]')&&q('[data-debt-amount]').textContent===E.money(12345),'对手本人确认交接后正常展示缺口与补款操作');
+    g.pendingDebts=[];E.clearPending(g);window.UI.Setup.showAll=true;window.UI.closeModal();
+  });
+
+  step('AT 二轮12：买断取消旧回调失效与CG15土地排除',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AT. 二轮12 买断取消重放与CG15土地排除 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['收购甲','地块乙'],showAll:true});
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});});
+    p0.inFT=true;p0.cash=1000000;
+    var cg15=window.DECK_CAPGAIN.find(function(x){return x.id==='cg15';});
+    var landRe={nm:cg15.nm,dp:cg15.dp,cost:cg15.cost,cf:0,rent:0,capital:true,tier:cg15.tier,opProfile:cg15.opProfile};
+    p1.assets.realEstate.push(landRe);E.registerProperty(g,p1,E.stampAsset(g,landRe));
+    p1.assets.business.push({nm:'合规小店',cost:10000,cf:300});
+    U.renderAll();U.onMenu('buyout');
+    ok(q('#modal').textContent.indexOf('¥15,000')>=0&&q('#modal').textContent.indexOf('¥43,538')<0,'买断列表排除 CG15 郊区小地块，仅按企业报价 ¥15,000');
+    q('[data-buyout-pick="1"]').click();
+    var cbtn=q('[data-confirm-buyout]'),oldBuyoutFn=cbtn.onclick;
+    q('[data-cancel]').click();
+    oldBuyoutFn();
+    ok(!p1.out&&p0.cash===1000000&&p1.assets.business.length===1,'取消买断后重放旧确认回调零改动');
+    q('[data-buyout-pick="1"]').click();q('[data-confirm-buyout]').click();
+    ok(p1.out&&p0.cash===985000&&p0.assets.business.length===1&&p0.assets.realEstate.length===0&&p1.assets.realEstate.length===1&&p1.assets.realEstate[0].nm==='郊区小地块','买断成交只转移合规企业，CG15 郊区小地块保留在乙名下');
     window.UI.closeModal();
   });
 

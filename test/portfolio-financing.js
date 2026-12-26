@@ -12,7 +12,7 @@ function legacy(){
   p.liabs.other=120000;p.loans.other={base:120000,due:492,periods:0};r.cf=708;r.rent=708;
   return {g,p,r};
 }
-function sale(g,r){const card={kind:'realestate',prop:name,price:200000};A.marketImpact(g,card);const opt=A.marketOptions(g,card).find(o=>o.assetId===r.holdingId);assert(opt);assert(A.marketSell(g,opt).ok);}
+function sale(g,r){const card={kind:'realestate',prop:name,price:200000};E.setPending(g,{type:'market',card});g.pending.impact=A.marketImpact(g,card);const opt=A.marketOptions(g,card,g.pending.impact).find(o=>o.assetId===r.holdingId);assert(opt);assert(A.marketSell(g,opt).ok);E.clearPending(g);}
 let n=0;function test(label,fn){fn();console.log('✅ '+label);n++;}
 test('新局仅有项目融资，净租金只扣一次利息，起始现金保持旧规则净额',()=>{
   const g=game(),p=g.players[0],r=p.assets.realEstate[0];
