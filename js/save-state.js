@@ -44,6 +44,7 @@ function validatePendingNode(g, p, depth){
   if(p.choices) requireValue(Array.isArray(p.choices) && p.choices.every(x=>DECKS.includes(x)), '可选牌堆无效');
   if(p.impact){
     requireValue(obj(p.impact), '行情结算无效');
+    if(p.impact.applied!=null) requireValue(typeof p.impact.applied==='boolean', '行情结算标记无效');
     if(p.impact.forced) requireValue(Array.isArray(p.impact.forced) && p.impact.forced.every(obj), '强制结算记录无效');
     if(p.impact.shortfalls) requireValue(Array.isArray(p.impact.shortfalls) && p.impact.shortfalls.every(obj), '强制平仓缺口记录无效');
     if(p.impact.used!=null) requireValue(obj(p.impact.used), '行情限次记录无效');
@@ -115,7 +116,8 @@ function validate(data){
         requireValue(Math.abs(row.items.reduce((n,v)=>n+v.value,0)-row.amount)<0.001,'现金流预期金额不一致');
       }
     }
-    numbers(p,['energy','baseSalary','salaryMult','taxesCur','lifeCoef','elderCare','joblessProgress','joblessNeed','wings','medicalExp','crisisTurns','creditBanUntil','ftGain','ftBase','settledAge','settledYears','charityTurns','skipTurns','turnsPlayed']);
+    numbers(p,['energy','baseSalary','salaryMult','taxesCur','lifeCoef','elderCare','joblessProgress','joblessNeed','wings','medicalExp','crisisTurns','creditBanUntil','ftGain','ftBase','settledAge','settledYears','charityTurns','skipTurns','turnsPlayed','finalRankNetWorth','finalRankAge','finalRankRound']);
+    if(p.finalRankSource!=null) requireValue(typeof p.finalRankSource==='string','终龄排名来源无效');
     requireValue(p.ftIncomeVersion==null||p.ftIncomeVersion===1,'分红规则版本不支持');
     requireValue(obj(p.liabs)&&obj(p.assets),'资产负债数据不完整');
     E.LOAN_KEYS.forEach(k=>requireValue(finite(p.liabs[k])&&p.liabs[k]>=0,'负债金额无效'));
@@ -178,10 +180,18 @@ function validate(data){
       Array.isArray(r.archive.tracks)&&r.archive.tracks.length<=1000&&r.archive.tracks.every(x=>obj(x)&&integer(x.player,0,g.players.length-1)),'补充历史档案无效');
   }
 }
+function stripTransientPending(node, depth){
+  if(!node || typeof node !== 'object' || depth > 8) return;
+  delete node._handoverConfirmed;
+  delete node._handoverViewer;
+  if(node.returnPending) stripTransientPending(node.returnPending, depth + 1);
+  if(node.returnOpportunity) stripTransientPending(node.returnOpportunity, depth + 1);
+}
 function prepare(text){
   requireValue(typeof text==='string'&&text.length<=MAX_CHARS,'存档文件过大');
   let data;try{data=JSON.parse(text);}catch(e){throw new Error('存档不是有效的 JSON 文件');}
   cleanTree(data);validate(data);
+  stripTransientPending(data.g.pending, 0);
   const priorRepairs=data.g.recovery?data.g.recovery.entries.length:0;
   E.restoreRandom(data.g);E.migrateTime(data.g);
   data.g.players.forEach(p=>ASSETS.forEach(kind=>p.assets[kind].forEach(item=>E.holdingId(data.g,item))));
@@ -199,11 +209,13 @@ function encode(g,view,local){
   requireValue(!!g,'当前没有对局可备份');
   const data={format:'cashflow-save',v:VERSION,at:Date.now(),rolled:!!view.rolled,pendingDice:view.pendingDice||null,g};
   const text=JSON.stringify(data,(k,v)=>{
+    if(k==='_handoverConfirmed'||k==='_handoverViewer') return undefined;
     if(typeof v==='number')requireValue(finite(v),'当前对局包含无效数值，未覆盖上次存档');
     return typeof v==='function'?undefined:v;
   });
   requireValue(text.length<=MAX_CHARS,'对局已超过支持的存档大小上限');
   const copy=JSON.parse(text);if(local)copy.g.log=copy.g.log.slice(0,80);
+  stripTransientPending(copy.g.pending, 0);
   cleanTree(copy);validate(copy);return JSON.stringify(copy);
 }
 /* 历史核对：只在副本上预览；财务修正与真实交易分开，不重放现金或发薪。 */

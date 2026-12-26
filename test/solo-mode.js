@@ -270,9 +270,9 @@ sec('⑥ 单人 50 年长局回归');
           if (r2.ok) seen.buy++;
           else { seen.buyFail++; seen.passed++; }
         }
-        if (P.market && P.market.kind === 'disaster') {
-          if (!P.impact) P.impact = A.marketImpact(g, P.market);
-          while (!A.canCompleteMarket(g, P).ok) {
+        if (P.market) {
+          if (!E.isMarketImpactApplied(g, P, P.market)) P.impact = A.marketImpact(g, P.market);
+          while (P.market.kind === 'disaster' && !A.canCompleteMarket(g, P).ok) {
             const opts = A.marketOptions(g, P.market, P.impact);
             if (!opts.length) break;
             A.marketSell(g, opts[0]);
@@ -299,9 +299,9 @@ sec('⑥ 单人 50 年长局回归');
       case 'baby': A.addBaby(g); E.clearPending(g); return true;
       case 'market':
         seen.market++;
-        if (P.card && P.card.kind === 'disaster') {
-          if (!P.impact) P.impact = A.marketImpact(g, P.card);
-          while (!A.canCompleteMarket(g, P).ok) {
+        if (P.card) {
+          if (!E.isMarketImpactApplied(g, P, P.card)) P.impact = A.marketImpact(g, P.card);
+          while (P.card.kind === 'disaster' && !A.canCompleteMarket(g, P).ok) {
             const opts = A.marketOptions(g, P.card, P.impact);
             if (!opts.length) break;
             A.marketSell(g, opts[0]);

@@ -204,7 +204,7 @@ test('03 共有灾害：甲独有A+共有B、乙仅共有B时只许选B；双方
     assert.equal(opts.length, 1);
     assert.equal(opts[0].propertyId, pb.id);
     // 强行提交 A 必须被拒绝
-    const rBad = A.marketSell(g, { pid:0, kind:'disaster', assetId:a.holdingId, propertyId:a.propertyId, marketId:P.impact.id });
+    const rBad = A.marketSell(g, { pid:0, kind:'disaster', assetId:a.holdingId, propertyId:a.propertyId, marketId:P.impact.id, gameId:g.gameId });
     assert.equal(rBad.ok, false);
     assert(rBad.msg.includes('乙'));
     // 未选前 clearPending 与 endTurn 均不可绕过
@@ -382,7 +382,7 @@ test('06 重复扣款、终局直接调用、70岁无缺口破产及暂停玩家
     assert.equal(p.out, true);
   }
 
-  // 4) 乙 skipTurns=1 轮转回甲时禁止自愿卖 M36，解除暂停后新行情可正常卖
+  // 4) 乙 skipTurns=1 轮转过程：休养前、休养中、休养结束后轮回甲期间仍禁止自愿卖 M36；轮到乙下一次正常行动时解除暂停且不再多跳一轮
   {
     const g = E.newGame({ rule:'202', mode:'age', count:2, seed:42, names:['甲','乙'] });
     const p1 = g.players[1];
@@ -392,22 +392,38 @@ test('06 重复扣款、终局直接调用、70岁无缺口破产及暂停玩家
     const P1 = E.setPending(g, { type:'market', card:m36 });
     P1.impact = A.marketImpact(g, m36);
     assert.equal(A.marketOptions(g, m36, P1.impact).filter(o => o.pid === 1).length, 0);
-    assert.equal(A.marketSell(g, { pid:1, kind:'business', assetId:E.holdingId(g, p1.assets.business[0]), price:22000, marketId:P1.impact.id }).ok, false);
+    assert.equal(A.marketSell(g, { pid:1, kind:'business', assetId:E.holdingId(g, p1.assets.business[0]), price:22000, marketId:P1.impact.id, gameId:g.gameId }).ok, false);
     assert.equal(p1.cash, 5000);
     assert(E.clearPending(g));
-    // 轮转至乙度过 1 个暂停回合再轮回甲
-    E.endTurn(g); // 甲 -> 乙 (markTurnPause: skipTurns 1->0, pausedThisTurn=true)
+    // 轮转至乙：消耗 1 次休养（skipTurns 1->0, pausedThisTurn=true）
+    E.endTurn(g);
     assert.equal(g.cur, 1);
+    assert.equal(p1.skipTurns, 0);
+    assert.equal(p1.pausedThisTurn, true);
     assert.equal(E.isPaused(p1), true);
-    E.endTurn(g); // 乙结束最后暂停回合 -> 甲 (pausedThisTurn=false, skipTurns=0)
+    // 乙结束休养轮回甲：乙仍保留 pausedThisTurn 标记，甲抽 M36 时乙仍无出售选项且不能收 ¥22,000
+    E.endTurn(g);
     assert.equal(g.cur, 0);
-    assert.equal(E.isPaused(p1), false);
+    assert.equal(p1.pausedThisTurn, true);
+    assert.equal(E.isPaused(p1), true);
     const P2 = E.setPending(g, { type:'market', card:m36 });
     P2.impact = A.marketImpact(g, m36);
-    const optsAfter = A.marketOptions(g, m36, P2.impact).filter(o => o.pid === 1);
+    assert.equal(A.marketOptions(g, m36, P2.impact).filter(o => o.pid === 1).length, 0);
+    assert.equal(A.marketSell(g, { pid:1, kind:'business', assetId:E.holdingId(g, p1.assets.business[0]), price:22000, marketId:P2.impact.id, gameId:g.gameId }).ok, false);
+    assert.equal(p1.cash, 5000);
+    assert(E.clearPending(g));
+    // 甲结束回合轮回乙：轮到乙下一次正常行动时解除暂停，不再多跳一轮，新 M36 可卖一次实收 ¥22,000
+    E.endTurn(g);
+    assert.equal(g.cur, 1);
+    assert.equal(p1.pausedThisTurn, false);
+    assert.equal(E.isPaused(p1), false);
+    const P3 = E.setPending(g, { type:'market', card:m36 });
+    P3.impact = A.marketImpact(g, m36);
+    const optsAfter = A.marketOptions(g, m36, P3.impact).filter(o => o.pid === 1);
     assert.equal(optsAfter.length, 1);
     assert(A.marketSell(g, optsAfter[0]).ok);
     assert.equal(p1.cash, 5000 + 22000);
+    assert.equal(A.marketSell(g, optsAfter[0]).ok, false);
   }
 });
 

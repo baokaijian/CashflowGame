@@ -130,6 +130,7 @@ function importBackup(text){
 function installSave(data){
   const previous=Object.assign({},Game),wasSetup=$('#setupScreen').hidden;
   try{
+    if(window.UiPending && window.UiPending.clearHandover) window.UiPending.clearHandover();
     Game.g=data.g;Game.rolled=!!data.rolled;Game.pendingDice=data.pendingDice||null;Game.animating=!!Game.pendingDice;
     resetBoardView(Game.g);Game.g.players.forEach(p=>{p.pausedNotified=false;});
     lastCanEnd=false;healedPending=null;lastEndAt=0;
@@ -176,6 +177,8 @@ function tryRestore(){
 
 /* ------------------------------ 开局 ------------------------------ */
 function startGame(cfg){
+  if(cfg && cfg.showAll != null) U.Setup.showAll = !!cfg.showAll;
+  if(window.UiPending && window.UiPending.clearHandover) window.UiPending.clearHandover();
   Game.g = E.newGame(cfg);
   Game.animating=false;Game.pendingDice=null;
   Game.boardView = 'ratrace';
@@ -353,6 +356,7 @@ function renderPlayers(){
   host.innerHTML = '';
   g.players.forEach(p=>{
     const f = E.finance(p);
+    const mask = isOpponentMasked(g, p.id);
     const d = document.createElement('div');
     d.className = 'pcard' + (p.id===cur.id && !g.over ? ' pcard--active' : '') + (p.out?' pcard--out':'');
     d.style.borderLeftColor = p.color;
@@ -366,13 +370,13 @@ function renderPlayers(){
       <div class="pcard__job">${p.job.ico} ${esc(p.job.name)} · ${E.ageOf(g, p)} 岁 · 孩子 ${p.children}${
         p.joblessNeed > 0 && p.joblessProgress < p.joblessNeed ? ' · <b class="warn">失业求职中</b>' : ''}</div>
       <div class="pcard__grid">
-        <div>现金 <b>${money(p.cash)}</b></div>
-        <div>年结余 <b class="${E.settlementPlan(p).amount<0?'neg':''}">${money(E.settlementPlan(p).amount)}</b></div>
-        <div>被动收入 <b>${money(E.annual(f.passive))}</b></div>
-        <div>净资产 <b>${money(E.netWorth(p))}</b></div>
+        <div>现金 <b>${mask ? '已隐藏' : money(p.cash)}</b></div>
+        <div>年结余 <b class="${!mask && E.settlementPlan(p).amount<0?'neg':''}">${mask ? '已隐藏' : money(E.settlementPlan(p).amount)}</b></div>
+        <div>被动收入 <b>${mask ? '已隐藏' : money(E.annual(f.passive))}</b></div>
+        <div>净资产 <b>${mask ? '已隐藏' : money(E.netWorth(p))}</b></div>
       </div>
       <div class="pcard__energy">${U.energyBar(p, g)}</div>
-      <div class="pcard__esc">${U.escapeBar(p, g)}</div>`;
+      <div class="pcard__esc">${mask ? '<div class="hint" style="margin:0">财务进度已隐藏</div>' : U.escapeBar(p, g)}</div>`;
     d.onclick = ()=> showPlayerDetail(p.id);
     host.appendChild(d);
   });
@@ -387,19 +391,16 @@ function showPlayerDetail(pid){
       <div><h3>${esc(p.name)}</h3><p class="muted">${p.job.ico} ${esc(p.job.name)} · ${E.ageOf(g, p)} 岁 · ${p.out?'已出局（'+esc(p.outReason)+'）':p.finished?'已完成人生':(p.inFT?'财务自由圈':'老鼠赛跑')}</p></div>
     </div>
     <div class="modal__body">
-      <div class="sec__total"><span>现金</span><span class="money">${money(p.cash)}</span></div>
+      ${mask ? '' : `<div class="sec__total"><span>现金</span><span class="money">${money(p.cash)}</span></div>`}
       ${mask ? `
         <div class="sec"><div class="sec__title">资产概览</div>
           <div class="rowlist">
             <div class="rowlist__row"><span>房产</span><b>${p.assets.realEstate.length} 处</b></div>
             <div class="rowlist__row"><span>企业</span><b>${p.assets.business.length + p.assets.ftBusiness.length} 家</b></div>
             <div class="rowlist__row"><span>股票</span><b>${p.assets.stocks.reduce((s,x)=>s+x.shares,0)} 股</b></div>
-            <div class="rowlist__row"><span>年结余</span><b>${money(E.settlementPlan(p).amount)}</b></div>
-            <div class="rowlist__row"><span>被动收入（年）</span><b>${money(E.annual(E.finance(p).passive))}</b></div>
-            <div class="rowlist__row"><span>账面净资产（排名口径）</span><b>${money(E.netWorth(p))}</b></div>
-            <div class="rowlist__row"><span>参考估值净资产（已扣项目融资与其他负债）</span><b>${money(E.valuedNetWorth(g,p))}</b></div>
+            <div class="rowlist__row"><span>现金与财务明细</span><b>已隐藏</b></div>
           </div>
-          <p class="hint">已开启「不显示对手财务明细」，仅显示概览。可在开局设置中调整。</p>
+          <p class="hint">已开启「不显示对手财务明细」，仅显示公开资产数量概览。可在开局设置中调整。</p>
         </div>`
       : `${U.renderIncome(p,g)}
         <div class="sec"><div class="sec__title">资产负债表 · 资产</div>${U.renderAssets(p,g)}</div>
@@ -1158,13 +1159,11 @@ function openFinanceOverview(){
         const monthly = E.settleCashflow(p);
         const mask = isOpponentMasked(g, p.id);
         return `<div class="sec" data-overview-player="${p.id}">
-          <div class="sec__title"><span>${esc(p.name)}${p.inFT ? ' · 自由圈账本' : ''}</span><span data-overview-monthly class="${monthly<0?'neg':''}">${money(monthly)}/月</span></div>
+          <div class="sec__title"><span>${esc(p.name)}${p.inFT ? ' · 自由圈账本' : ''}</span><span data-overview-monthly class="${!mask && monthly<0?'neg':''}">${mask ? '已隐藏' : `${money(monthly)}/月`}</span></div>
           <div class="rowlist">
             ${mask ? `
               <div class="rowlist__row"><span>资产概览</span><b>房产 ${p.assets.realEstate.length} 处 · 企业 ${p.assets.business.length + p.assets.ftBusiness.length} 家 · 股票 ${p.assets.stocks.reduce((s,x)=>s+x.shares,0)} 股</b></div>
-              <div class="rowlist__row"><span>下年预计净额</span><b>${money(plan.amount)}</b></div>
-              <div class="rowlist__row"><span>被动收入（年）</span><b>${money(E.annual(f.passive))}</b></div>
-              <div class="rowlist__row"><span>现金 / 净资产</span><b>${money(p.cash)} / ${money(E.netWorth(p))}</b></div>
+              <div class="rowlist__row"><span>现金与收支明细</span><b>已隐藏</b></div>
               <p class="hint" style="margin-top:6px">已隐藏对手财务明细，仅展示公开概览。</p>
             ` : `
               ${p.inFT
@@ -1305,6 +1304,7 @@ function openLoanCenter(key, preset, playerId){
   const startAmt = fill.suggested;
   const loans = E.LOAN_KEYS.map(k=>E.loanInfo(p, k)).filter(i=>i.balance > 0);
   const debt = loans.reduce((s2,i)=>s2+i.balance, 0);
+  const monthlyDue = E.finance(p).loanTotal;
   const dueSum = E.settlementPlan(p).loanTotal;
   const rows = loans.length ? loans.map(i=>`
       <div class="rowlist__row">
@@ -1348,7 +1348,7 @@ function openLoanCenter(key, preset, playerId){
         <div class="rowlist__row"><span>信用评级</span>
           <b style="color:${cp.ok ? 'var(--green)' : 'var(--red)'}">${cp.grade.key} · ${cp.grade.label}
           <span class="muted">（系数 ${cp.score.toFixed(2)}${cp.retired ? ' · 退休折半' : ''}${cp.deficitMonths ? ` · 入不敷出 ${cp.deficitMonths} 次` : ''}${cp.bankrupts ? ` · 破产 ${cp.bankrupts} 次` : ''}）</span></b></div>
-        <div class="rowlist__row"><span>月收入 / 现有月还款</span><b>${money(cp.monthlyIncome)} / ${money(dueSum)}</b></div>
+        <div class="rowlist__row"><span>月收入 / 现有月还款</span><b>${money(cp.monthlyIncome)} / ${money(monthlyDue)}</b></div>
         <div class="rowlist__row"><span>负债收入比</span>
           <b class="${cp.dtiNow > cp.maxDTI ? 'neg' : ''}">${(cp.dtiNow*100).toFixed(0)}% <span class="muted">/ 上限 ${(cp.maxDTI*100).toFixed(0)}%</span></b></div>
         <div class="rowlist__row"><span>授信总额 / 已用</span><b>${money(cp.limit)} / ${money(cp.used)}</b></div>
@@ -1527,19 +1527,21 @@ function openTrade(){
       $('#otherAssets',m).innerHTML = others.length
         ? others.map(o=>`<div class="pcard" style="margin-bottom:8px;border-left-color:${o.color}">
             <div class="pcard__top"><span class="token" style="background:${o.color}">${o.icon}</span>
-            <span class="pcard__name">${esc(o.name)}</span><span class="pcard__tag">现金 ${money(o.cash)}</span></div>
+            <span class="pcard__name">${esc(o.name)}</span><span class="pcard__tag">${isOpponentMasked(g, o.id) ? '财务明细已隐藏' : `现金 ${money(o.cash)}`}</span></div>
             <div class="pcard__jet"></div></div>`).join('')
         : '<p class="muted">暂无其他玩家。</p>';
       $$('[data-sell]',m).forEach(b=>b.onclick=()=>{
+        if(!b.isConnected || Game.g !== g || g.cur !== p.id) return;
         const [kind,id] = b.dataset.sell.split(':');
         sellAssetDialog(p, kind, id);
       });
-      $('[data-cash]',m).onclick = ()=> cashTransferDialog();
+      $('[data-cash]',m).onclick = ()=>{ if(Game.g === g && g.cur === p.id) cashTransferDialog(); };
       $('[data-close]',m).onclick = U.closeModal;
     }});
 }
 function sellAssetDialog(p, kind, assetId){
   const g = Game.g;
+  const startTurn = g.turnNo;
   const others = g.players.filter(x=>x.id!==p.id && !x.out && !x.finished);
   if(!others.length) return U.toast('没有其他玩家可以购买','err');
   const key={stock:'stocks',realestate:'realEstate',business:'business'}[kind];
@@ -1554,59 +1556,81 @@ function sellAssetDialog(p, kind, assetId){
       <p class="hint">${kind==='realestate'?`参考股权价值 ${money(value)}。下方约定价为本人份额的股权款；买方另承接项目融资余额 ${money(E.projectDebt(item))}，该融资继续计在房产名下。`:`资产账面价值 ${money(value)}。`}选择买家与成交价（双方自愿）。</p>
       <div class="picklist">
         ${others.map(o=>`<button class="pick" data-oid="${o.id}"><span class="pick__ico">${o.icon}</span>
-          <span><span class="pick__t">${esc(o.name)}</span><span class="pick__d">现金 ${money(o.cash)}</span></span>
+          <span><span class="pick__t">${esc(o.name)}</span><span class="pick__d">${isOpponentMasked(g, o.id) ? '可协商购买（余额已隐藏）' : `现金 ${money(o.cash)}`}</span></span>
           <span class="pick__go">›</span></button>`).join('')}
       </div>
       <div class="sec__title">成交价</div>
       <div class="number-row">
-        <div class="stepper"><button data-minus>−</button><input id="tradePrice" type="number" value="${Math.round(value)}" step="100"><button data-plus>+</button></div>
+        <div class="stepper"><button data-minus>−</button><input id="tradePrice" type="number" value="${Math.round(value)}" min="0" step="1"><button data-plus>+</button></div>
       </div>
     </div>
     <div class="modal__foot"><button class="btn btn--text" data-close>取消</button></div>`,
-    { onMount(m){
+    { onMount(m, token){
       const inp = $('#tradePrice',m);
-      $('[data-minus]',m).onclick=()=>inp.value=Math.max(0,(+inp.value)-100);
-      $('[data-plus]',m).onclick=()=>inp.value=(+inp.value)+100;
-      $('[data-close]',m).onclick=U.closeModal;
+      let submitted = false;
+      $('[data-minus]',m).onclick=()=>{ if(U.isModalActive(token)) inp.value=Math.max(0,(+inp.value)-100); };
+      $('[data-plus]',m).onclick=()=>{ if(U.isModalActive(token)) inp.value=(+inp.value)+100; };
+      $('[data-close]',m).onclick=()=>{ if(U.isModalActive(token)) U.closeModal(); };
       $$('[data-oid]',m).forEach(b=>b.onclick=()=>{
+        if(submitted || b.disabled || !U.isModalActive(token) || !b.isConnected || Game.g !== g || g.cur !== p.id || g.turnNo !== startTurn) return;
         const buyer = g.players[+b.dataset.oid];
-        const price = inp.value.trim()===''?NaN:Number(inp.value);
+        const raw = String(inp.value ?? '').trim();
+        const price = raw === '' ? NaN : Number(raw);
         if(!Number.isSafeInteger(price) || price<0) return U.toast('成交金额须为非负整数','err');
-        if(kind==='realestate'){
-          const r=A.transferProperty(g,p,buyer,item.holdingId,price);
-          if(!r.ok) return U.toast(r.msg,'err');
-          U.closeModal();renderAll();U.toast('交易完成，融资与房产一同转移','ok');return;
+        submitted = true; b.disabled = true;
+        const r = kind==='realestate'
+          ? A.transferProperty(g,p,buyer,item.holdingId,price)
+          : A.transferAsset(g,p,buyer,kind,assetId,price);
+        if(!r.ok){
+          submitted = false; b.disabled = false;
+          const msg = (isOpponentMasked(g, buyer.id) && /现金不足/.test(r.msg || '')) ? `${buyer.name} 当前条件不满足完成本次购买。` : r.msg;
+          return U.toast(msg,'err');
         }
-        const r=A.transferAsset(g,p,buyer,kind,assetId,price);
-        if(!r.ok) return U.toast(r.msg,'err');
-        U.closeModal(); renderAll(); U.toast('交易完成','ok');
+        U.closeModal(); renderAll(); saveState();
+        U.toast(kind==='realestate' ? '交易完成，融资与房产一同转移' : '交易完成','ok');
       });
     }});
 }
 function cashTransferDialog(){
   const g = Game.g, p = E.current(g);
+  const blk = E.actionBlockReason(g, p, 'trade');
+  if(blk) return U.toast(blk, 'err');
+  const startTurn = g.turnNo;
   const others = g.players.filter(x=>x.id!==p.id && !x.out && !x.finished);
   if(!others.length) return U.toast('没有其他玩家','err');
   U.openModal(`
     <div class="modal__head"><h3>现金转账</h3></div>
     <div class="modal__body">
+      <div class="sec__total" style="margin-bottom:10px"><span>你的可用现金</span><b class="money">${money(p.cash)}</b></div>
       <div class="picklist">${others.map(o=>`<button class="pick" data-oid="${o.id}">
         <span class="pick__ico">${o.icon}</span><span><span class="pick__t">${esc(o.name)}</span>
-        <span class="pick__d">现金 ${money(o.cash)}</span></span><span class="pick__go">›</span></button>`).join('')}</div>
-      <div class="sec__title">金额</div>
-      <div class="stepper"><button data-minus>−</button><input id="cashAmt" type="number" value="1000" step="100"><button data-plus>+</button></div>
+        <span class="pick__d">${isOpponentMasked(g, o.id) ? '点击确认向该玩家转账（余额已隐藏）' : `现金 ${money(o.cash)}`}</span></span><span class="pick__go">›</span></button>`).join('')}</div>
+      <div class="sec__title">金额（整数，最小 ¥1）</div>
+      <div class="stepper"><button data-minus>−</button><input id="cashAmt" type="number" value="1000" min="1" step="1"><button data-plus>+</button></div>
     </div>
     <div class="modal__foot"><button class="btn btn--text" data-close>取消</button></div>`,
-    { onMount(m){
+    { onMount(m, token){
       const inp = $('#cashAmt',m);
-      $('[data-minus]',m).onclick=()=>inp.value=Math.max(0,(+inp.value)-100);
-      $('[data-plus]',m).onclick=()=>inp.value=(+inp.value)+100;
-      $('[data-close]',m).onclick=U.closeModal;
+      let submitted = false;
+      $('[data-minus]',m).onclick=()=>{ if(U.isModalActive(token)) inp.value=Math.max(1,Math.round(+inp.value||1)-100); };
+      $('[data-plus]',m).onclick=()=>{ if(U.isModalActive(token)) inp.value=Math.max(1,Math.round(+inp.value||0)+100); };
+      $('[data-close]',m).onclick=()=>{ if(U.isModalActive(token)) U.closeModal(); };
       $$('[data-oid]',m).forEach(b=>b.onclick=()=>{
+        if(submitted || b.disabled || !U.isModalActive(token) || !b.isConnected || Game.g !== g || g.cur !== p.id || g.turnNo !== startTurn) return;
+        const raw = String(inp.value ?? '').trim();
+        const val = raw === '' ? NaN : Number(raw);
+        if(!Number.isSafeInteger(val) || val < 1) return U.toast('转账金额无效：请输入大于 0 的整数','err');
+        if(val > p.cash) return U.toast(`现金不足：需要 ${money(val)}，当前可用 ${money(p.cash)}`,'err');
         const to = g.players[+b.dataset.oid];
-        const r = A.trade(g, p.id, to.id, Math.round(+inp.value||0), '玩家协商');
-        if(r.ok) U.toast('转账完成','ok');
-        U.closeModal(); renderAll();
+        if(!to || to.id === p.id) return U.toast('收款玩家无效','err');
+        submitted = true; b.disabled = true;
+        const r = A.trade(g, p.id, to.id, val, '玩家协商');
+        if(!r.ok){
+          submitted = false; b.disabled = false;
+          return U.toast(r.msg || '转账失败','err');
+        }
+        U.closeModal(); renderAll(); saveState();
+        U.toast(`已向 ${esc(to.name)} 转账 ${money(val)}`,'ok');
       });
     }});
 }
@@ -1774,14 +1798,15 @@ function winnerModalMulti(g){
       <div class="sec__title" style="margin-top:16px">最终战绩（区分实结、月净额与未来年度预期）</div>
       <div class="rowlist" data-final-scoreboard>
         <div class="rowlist__row rowlist__row--head"><span>玩家 · 账本</span><span>现金 / 账面净资产</span></div>
-        ${g.players.slice().sort((a,b)=>E.netWorth(b)-E.netWorth(a)).map(x=>{
+        ${(E.rankPlayers ? E.rankPlayers(g) : g.players.slice().sort((a,b)=>E.netWorth(b)-E.netWorth(a))).map(x=>{
           const r = E.playerResultSummary(g, x);
+          const hasDiffRank = g.mode === 'age' && r.finalRankNetWorth != null && r.finalRankNetWorth !== r.netWorth;
           return `<div class="rowlist__row" data-score-player="${x.id}">
             <span>${x.icon} <b>${esc(x.name)}</b>${p && x.id===p.id?' 🏆':''}${x.out?'（出局）':''} · ${r.inFT?'自由圈':'内圈'}
               <br><span class="muted" data-score-settled>最近年度实结：${esc(r.lastSettledLabel)}</span>
               <br><span class="muted" data-score-flows>当前月净额 ${money(r.monthly)}/月 · 未来年度预计 ${money(r.expectedAnnual)}/年</span>
             </span>
-            <span><b>${money(r.cash)}</b><br><span class="muted">净资产 ${money(r.netWorth)}</span></span>
+            <span><b>${money(r.cash)}</b><br><span class="muted">${hasDiffRank ? `终龄排名净资产 ${money(r.finalRankNetWorth)} · 当前账面 ${money(r.netWorth)}` : `净资产 ${money(r.netWorth)}`}</span></span>
           </div>`;
         }).join('')}
       </div>

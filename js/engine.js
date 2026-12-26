@@ -285,6 +285,9 @@ function prepayPlan(p, key, amount, mode){
 }
 /* 提前还款：预演通过后落账 —— 扣现金、减本金、按所选方式更新还款计划 */
 function prepay(g, p, key, amount, mode){
+  const blocked = actionBlockReason(g, p, 'prepay');
+  if(blocked) return { ok:false, msg:blocked };
+  if(typeof amount !== 'number' || !Number.isFinite(amount)) return { ok:false, msg:'提前还款金额无效。' };
   const plan = prepayPlan(p, key, amount, mode);
   if(!plan.ok) return plan;
   const t = plan.t;
@@ -1543,6 +1546,9 @@ function playerResultSummary(g, p){
     inFT: !!(p && p.inFT),
     cash: numOr(p && p.cash),
     netWorth: netWorth(p),
+    rankNetWorth: rankNetWorth(g, p),
+    finalRankNetWorth: (p && p.finalRankNetWorth != null && Number.isFinite(p.finalRankNetWorth)) ? p.finalRankNetWorth : null,
+    finalRankSource: (p && p.finalRankSource) || null,
     monthly,
     expectedAnnual: plan.amount,
     lastSettled,
@@ -1598,6 +1604,25 @@ function newPlayer(i, name, job, color, icon){
 
 /* ------------------------------ 开局 ------------------------------ */
 let gameSeq = 0;
+function randomEntropy(){
+  try{
+    if(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'){
+      return crypto.randomUUID().replace(/-/g, '');
+    }
+    if(typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'){
+      const buf = new Uint32Array(4);
+      crypto.getRandomValues(buf);
+      return Array.from(buf, x=>x.toString(16).padStart(8, '0')).join('');
+    }
+  }catch(e){}
+  return Date.now().toString(36) + '_' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+function makeGameId(prefix){
+  return `${prefix || 'g'}_${++gameSeq}_${randomEntropy()}`;
+}
+function isWeakGameId(id){
+  return !id || typeof id !== 'string' || /^(g_\d+_\d+|legacy_\d+_\d+|legacy)$/.test(id);
+}
 function newGame(cfg){
   /* 游戏模式：age = 年龄模式（20 岁起步，70 岁终龄结算）；
      solo = 单人模式（同为年龄制，但只有 1 位玩家，且启用退休断崖与机构替代）；
@@ -1613,7 +1638,7 @@ function newGame(cfg){
   const careers = shuffle(CAREERS.slice(), rng);
   const portfolios = shuffle(PORTFOLIOS.slice(), rng);
   const g = {
-    gameId: `g_${++gameSeq}_${rngState.seed || 0}`,
+    gameId: makeGameId('g'),
     rule: cfg.rule || '101',
     mode,
     startAge: AGE_START, endAge: AGE_END, timeVersion: 2,
@@ -1759,11 +1784,78 @@ function isPaused(p){ return !!(p && (p.pausedThisTurn || numOr(p.skipTurns) > 0
 function isLandRealEstate(re){ return !!(re && (re.tier === 'land' || /地块|用地|土地/.test(re.nm || ''))); }
 
 /* 旧档保留已经发生的现金和年龄，从恢复点开始按发薪日推进，绝不重发历史收入。 */
+function recordFinalRank(g, p, source){
+  if(!g || !p || g.mode !== 'age' || p.out) return null;
+  if(p.finalRankNetWorth != null && Number.isFinite(p.finalRankNetWorth)) return p.finalRankNetWorth;
+  p.finalRankNetWorth = netWorth(p);
+  p.finalRankAge = ageOf(g, p);
+  p.finalRankRound = p.finishRound || g.round;
+  p.finalRankSource = source || 'age-settlement';
+  return p.finalRankNetWorth;
+}
+function rankNetWorth(g, p){
+  if(!p) return 0;
+  if(g && g.mode === 'age' && p.finalRankNetWorth != null && Number.isFinite(p.finalRankNetWorth)){
+    return p.finalRankNetWorth;
+  }
+  return netWorth(p);
+}
+function rankPlayers(g, players){
+  const list = (players || (g && g.players) || []).slice();
+  return list.sort((a, b)=>{
+    const d = rankNetWorth(g, b) - rankNetWorth(g, a);
+    if(d !== 0) return d;
+    const cur = netWorth(b) - netWorth(a);
+    if(cur !== 0) return cur;
+    return a.id - b.id;
+  });
+}
+function migrateFinalRank(g){
+  if(!g || g.mode !== 'age' || !Array.isArray(g.players)) return g;
+  g.players.forEach(p=>{
+    if(!p || p.out || !p.finished) return;
+    if(p.finalRankNetWorth != null && Number.isFinite(p.finalRankNetWorth)) return;
+    const track = Array.isArray(p.track) ? p.track : [];
+    let snap = null;
+    if(p.finishRound != null){
+      snap = track.find(t=>t && t.age === g.endAge && t.round === p.finishRound && Number.isFinite(t.net)) || null;
+    }
+    if(!snap && g.over){
+      const endPts = track.filter(t=>t && t.age === g.endAge && Number.isFinite(t.net));
+      if(endPts.length) snap = endPts[endPts.length - 1];
+    }
+    if(snap){
+      p.finalRankNetWorth = snap.net;
+      p.finalRankAge = g.endAge;
+      p.finalRankRound = snap.round;
+      p.finalRankSource = 'legacy-track';
+    } else {
+      p.finalRankNetWorth = netWorth(p);
+      p.finalRankAge = ageOf(g, p);
+      p.finalRankRound = p.finishRound || g.round;
+      p.finalRankSource = 'legacy-compat';
+    }
+  });
+  return g;
+}
+function migratePendingMarketNode(g, P){
+  if(!P || typeof P !== 'object') return;
+  const card = P.type === 'market' ? P.card : (P.type === 'opportunity202' ? P.market : null);
+  if(card && P.impact && typeof P.impact === 'object' && P.impact.applied === undefined){
+    const applied = isMarketImpactApplied(g, P, card);
+    P.impact.applied = applied;
+    P.impact.legacyInferred = applied ? 'settled' : 'unsettled';
+  }
+  if(P.returnOpportunity) migratePendingMarketNode(g, P.returnOpportunity);
+  if(P.returnPending) migratePendingMarketNode(g, P.returnPending);
+}
 function migrateTime(g){
-  if(!g.gameId) g.gameId = `legacy_${(g.rngState && g.rngState.seed) || 0}_${(g.players && g.players.length) || 0}`;
+  if(isWeakGameId(g.gameId)) g.gameId = makeGameId('mig');
   if(g.timeVersion === 2){
     migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
     expireOptions(g);
+    migrateFinalRank(g);
+    migratePendingMarketNode(g, g.pending);
     return migrateNegativeCash(g);
   }
   const legacyAge = g.startAge + Math.max(0, numOr(g.round) - 1);
@@ -1783,6 +1875,8 @@ function migrateTime(g){
   log(g, '已更新结算规则：从现在起，每经过一个发薪日或分红日只结算一年并长一岁。历史现金保留，旧记录不重新入账。', 'info');
   migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
   expireOptions(g);
+  migrateFinalRank(g);
+  migratePendingMarketNode(g, g.pending);
   return migrateNegativeCash(g);
 }
 /* 只延长尚未结束的原 65 岁对局；历史结果、现金、已锁定缺口不重算。 */
@@ -1971,17 +2065,27 @@ function nextPlayer(g){
   return current(g);
 }
 
-/* 年龄模式结束：按净资产排名，最高者获胜 */
+/* 年龄模式结束：按完成 70 岁终龄结算时锁定的净资产排名，最高者获胜 */
 function endByAge(g){
   if(g.over) return;
   g.over = true;
   finalSettle(g);              /* 收支已逐年结清，此处只排名 */
-  const alive = alivePlayers(g).slice().sort((a,b)=>netWorth(b)-netWorth(a));
+  const aliveRaw = alivePlayers(g);
+  aliveRaw.forEach(p=>recordFinalRank(g, p, 'age-settlement'));
+  const alive = rankPlayers(g, aliveRaw);
   if(alive.length){
+    const topVal = rankNetWorth(g, alive[0]);
+    const tied = alive.filter(x=>rankNetWorth(g, x) === topVal);
+    g.tiedWinners = tied.length > 1 ? tied.map(x=>x.id) : null;
     g.winner = alive[0].id;
-    g.winReason = `到达 ${g.endAge} 岁终龄结算，按净资产排名 ${alive[0].name} 以 ${money(netWorth(alive[0]))} 位列第一`;
-    log(g, `🏁 到达 ${g.endAge} 岁，本局退休结算：${alive[0].name} 净资产 ${money(netWorth(alive[0]))} 排名第一`, 'good', alive[0].name);
+    const curVal = netWorth(alive[0]);
+    const diffNote = curVal !== topVal ? `（受后续市场影响当前账面净资产 ${money(curVal)}）` : '';
+    g.winReason = tied.length > 1
+      ? `到达 ${g.endAge} 岁终龄结算，按终龄净资产排名 ${tied.map(x=>x.name).join('、')} 并列第一（均为 ${money(topVal)}），按当前账面净资产与席位顺位由 ${alive[0].name} 胜出${diffNote}`
+      : `到达 ${g.endAge} 岁终龄结算，按终龄净资产排名 ${alive[0].name} 以 ${money(topVal)} 位列第一${diffNote}`;
+    log(g, `🏁 到达 ${g.endAge} 岁，本局退休结算：${g.winReason}`, 'good', alive[0].name, { pid:alive[0].id, scope:'public' });
   } else {
+    g.tiedWinners = null;
     g.winner = null;
     g.winReason = `到达 ${g.endAge} 岁，但全部玩家均已破产出局，本局无人获胜`;
     log(g, `🏁 到达 ${g.endAge} 岁，全部玩家均已出局，本局结束`, 'sys');
@@ -2406,7 +2510,7 @@ function matchDisasterAsset(kind, item, card){
 }
 function popcount(n){ let c = 0; while(n){ n &= n - 1; c++; } return c; }
 function disasterPlan(g, card, impact){
-  const empty = { active:false, entities:[], entityByKey:{}, allowedEntityIds:new Set(), blockedReasons:{}, pendingPids:[], autoExemptPids:[], unresolvedPids:[], bestCover:0 };
+  const empty = { active:false, entities:[], entityByKey:{}, allowedEntityIds:new Set(), blockedReasons:{}, blockedInfo:{}, pendingPids:[], autoExemptPids:[], unresolvedPids:[], bestCover:0 };
   if(!g || !card || card.kind !== 'disaster') return empty;
   const dis = (impact && impact.disaster) || {};
   const resolved = dis.resolved || {};
@@ -2480,12 +2584,15 @@ function disasterPlan(g, card, impact){
   const bestCover = solveMax(fullMask);
   const allowedEntityIds = new Set();
   const blockedReasons = {};
+  const blockedInfo = {};
 
   entities.forEach(e=>{
     const hitResolved = [...e.owners].filter(pid=>resolved[pid]);
     if(hitResolved.length){
       const names = hitResolved.map(pid=>g.players[pid] ? g.players[pid].name : '').filter(Boolean).join('、');
-      blockedReasons[e.key] = `该房产共有人（${names}）本轮已承受过灾害损失，不能再次受损。`;
+      const reason = `该房产共有人（${names}）本轮已承受过灾害损失，不能再次受损。`;
+      blockedReasons[e.key] = reason;
+      blockedInfo[e.key] = { key:e.key, label:e.label, owners:[...e.owners], strandedPids:[], reason };
       return;
     }
     const found = legalWithMask.find(x=>x.ent.key === e.key);
@@ -2494,15 +2601,18 @@ function disasterPlan(g, card, impact){
     if(after === bestCover){
       allowedEntityIds.add(e.key);
     } else {
-      const stranded = unresolvedPids.filter(pid=>{
+      const strandedPids = unresolvedPids.filter(pid=>{
         const bit = 1 << idxOf.get(pid);
         if(found.mask & bit) return false;
         const rem = fullMask ^ found.mask;
         return !legalWithMask.some(y=>(y.mask & bit) && (rem & y.mask) === y.mask);
-      }).map(pid=>g.players[pid] ? g.players[pid].name : '').filter(Boolean);
-      blockedReasons[e.key] = stranded.length
+      });
+      const stranded = strandedPids.map(pid=>g.players[pid] ? g.players[pid].name : '').filter(Boolean);
+      const reason = stranded.length
         ? `若先损毁「${e.label}」，将导致共有人 ${stranded.join('、')} 失去合法选择（会迫使同一人重复受损），请先选择共有受灾房产。`
         : `若先损毁「${e.label}」，将减少本轮可合法覆盖的受灾人数，请改选满足全体约束的房产。`;
+      blockedReasons[e.key] = reason;
+      blockedInfo[e.key] = { key:e.key, label:e.label, owners:[...e.owners], strandedPids, reason };
     }
   });
 
@@ -2511,7 +2621,45 @@ function disasterPlan(g, card, impact){
     return !legalWithMask.some(x=>(x.mask & bit) !== 0);
   });
   const pendingPids = bestCover > 0 ? unresolvedPids.filter(pid=>!autoExemptPids.includes(pid)) : [];
-  return { active:true, entities, entityByKey, allowedEntityIds, blockedReasons, pendingPids, autoExemptPids, unresolvedPids, bestCover };
+  return { active:true, entities, entityByKey, allowedEntityIds, blockedReasons, blockedInfo, pendingPids, autoExemptPids, unresolvedPids, bestCover };
+}
+function marketRequiresImpact(g, card){
+  if(!card) return false;
+  return card.kind === 'stock' || card.kind === 'rentDelta' || card.kind === 'disaster';
+}
+function isMarketImpactApplied(g, pending, card){
+  const c = card || (pending && (pending.type === 'market' ? pending.card : (pending.type === 'opportunity202' ? pending.market : null)));
+  if(!pending || !pending.impact || typeof pending.impact !== 'object') return false;
+  if(pending.impact.applied === true) return true;
+  if(pending.impact.applied === false) return false;
+  /* 兼容旧存档（无 applied 标记）：区分已结算与未结算空壳 */
+  if(!c) return false;
+  const imp = pending.impact;
+  if(c.kind === 'stock'){
+    const sym = canonicalSymbol(c.symbol);
+    const hasOpenShorts = (g && Array.isArray(g.players)) && g.players.some(pl=>pl && !pl.out && !pl.finished && (pl.shorts || []).some(s=>canonicalSymbol(s.symbol) === sym));
+    if(hasOpenShorts) return false;
+    return !!(pending.quoteRecorded || (imp.forced && imp.forced.length) || (imp.shortfalls && imp.shortfalls.length));
+  }
+  if(c.kind === 'rentDelta'){
+    return !!(typeof imp.note === 'string' && imp.note.trim().length > 0);
+  }
+  if(c.kind === 'disaster'){
+    return !!(pending.quoteRecorded || (imp.disaster && (Object.keys(imp.disaster.resolved || {}).length || (imp.disaster.destroyedProperties && imp.disaster.destroyedProperties.length))) || (imp.options && imp.options.length));
+  }
+  return !!(pending.quoteRecorded || Object.keys(imp.used || {}).length || (imp.options && imp.options.length));
+}
+function hasUnappliedMarket(g, pending){
+  if(!g || g.over) return false;
+  const P = pending || g.pending;
+  if(!P) return false;
+  if(P.type === 'market' && P.card && !P._completed){
+    return marketRequiresImpact(g, P.card) && !isMarketImpactApplied(g, P, P.card);
+  }
+  if(P.type === 'opportunity202' && P.market && !(P.flow && P.flow.marketDone)){
+    return marketRequiresImpact(g, P.market) && !isMarketImpactApplied(g, P, P.market);
+  }
+  return false;
 }
 function hasUnresolvedDisaster(g, pending){
   if(!g || g.over) return false;
@@ -2599,6 +2747,9 @@ function clearPending(g){
     activatePendingDebt(g);
     return false;
   }
+  if(hasUnappliedMarket(g, g.pending)){
+    return false;
+  }
   if(hasUnresolvedDisaster(g, g.pending)){
     return false;
   }
@@ -2652,12 +2803,14 @@ function endTurn(g){
   g.lastCrisis = lifeComplete(g, p) ? null : tickEnergy(g, p);          /* 自然恢复 − 持有维护；归零则触发健康危机 */
   if(!lifeComplete(g, p)) checkBankruptcy(g, p);
   if(g.over) return null;
-  p.pausedThisTurn = false;
   if(!p.out && lifeComplete(g, p)){
-    p.finished = true;
-    p.finishRound = g.round;
-    milestone(g, p, `${p.age} 岁完成人生结算，等待其他玩家结束`, 'info');
-    trackRound(g);
+    if(!p.finished){
+      p.finished = true;
+      p.finishRound = g.round;
+      recordFinalRank(g, p, 'age-settlement');
+      milestone(g, p, `${p.age} 岁完成人生结算（终龄排名净资产 ${money(p.finalRankNetWorth)}），等待其他玩家结束`, 'info');
+      trackRound(g);
+    }
   }
   nextPlayer(g);
   recordCashflowChanges(g,'回合结束：精力恢复、维护与康复进度');
@@ -3029,7 +3182,8 @@ window.Engine = {
   movePlayer, resolveSpace, paydayNoticeOf, clearPending, setPending, drawDeal, drawMarket, drawCard,
   log, optionActive, expireOptions, checkBankruptcy, settleNegativeCash, checkLastStanding, win, ftMonthlyIncome: ftMonthly,
   canonicalSymbol, symbolInfo, pendingDebts, hasPendingDebts, pendingDebtFor, queueCashDebt, activatePendingDebt, resolveCashDebt, migrateNegativeCash, actionBlockReason,
-  isPaused, isLandRealEstate, matchDisasterAsset, disasterPlan, hasUnresolvedDisaster, sanitizePendingForOutPlayer,
+  isPaused, isLandRealEstate, matchDisasterAsset, disasterPlan, hasUnresolvedDisaster, isMarketImpactApplied, hasUnappliedMarket, sanitizePendingForOutPlayer,
+  makeGameId, recordFinalRank, rankNetWorth, rankPlayers,
   RING_LEN, ASSET_KEYS, liquidatableValue, applyPortfolio, deckLeft,
   /* 现金不变式：现金永不为负 */
   SELL_RATE, BANK_RATE, assetLabel, payCash, sellableAssets, sellValue, liquidate, declareBankruptcy,

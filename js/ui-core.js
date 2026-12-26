@@ -86,6 +86,7 @@ function closeModal(){
   activeModalToken = 0;
   $('#modalHost').hidden = true; $('#scrim').hidden = true;
   const modal = $('#modal'); if(modal) modal.innerHTML = '';
+  if(window.UiPending && window.UiPending.clearHandover) window.UiPending.clearHandover();
   const cb = modalOnClose; modalOnClose = null; modalOnDismiss = null;
   if(cb) cb();
   /* 任何弹层关闭后都复核一次回合状态：

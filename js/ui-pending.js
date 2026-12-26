@@ -6,6 +6,11 @@
 const E = window.Engine, A = window.Act, U = window.UI;
 const $ = U.$, $$ = U.$$, esc = U.esc, money = U.money;
 const G = () => window.UiGame.Game;
+/* 共享设备临时交接许可：仅存于当前窗口内存，绝不写入存档，关闭/切人/恢复即自动清除。 */
+const Handover = { game:null, pending:null, viewerPid:null, debtId:null };
+function clearHandover(){
+  Handover.game = null; Handover.pending = null; Handover.viewerPid = null; Handover.debtId = null;
+}
 
 /* ------------------------------ 卡面渲染 ------------------------------ */
 /* ⚠️ 关键约定：不同牌堆的卡片字段结构完全不同 ——
@@ -173,14 +178,22 @@ function showInfo(g, p, P){
     <div class="modal__head"><h3>${P.ico} ${esc(P.title)}</h3></div>
     <div class="modal__body"><p class="muted">${esc(P.msg||'')}</p></div>
     ${foot(`<button class="btn btn--primary" data-ok>确定</button>`)}`,
-    { onMount(m){ $('[data-ok]',m).onclick = ()=>{ finishTurnAction(); }; } });
+    { onMount(m, token){
+      let submitted = false;
+      const okBtn = $('[data-ok]',m);
+      okBtn.onclick = ()=>{
+        if(submitted || okBtn.disabled || !U.isModalActive(token) || !m.isConnected || G().g !== g || g.pending !== P || g.cur !== p.id) return;
+        submitted = true; okBtn.disabled = true;
+        finishTurnAction();
+      };
+    } });
 }
 
 /* ------------------------------ 投资机会格 ------------------------------ */
 function opportunityProgress(P){
   return `<p class="hint" data-opportunity-progress>投资决定：${P.flow.decision?'已完成':'待处理'}${P.market?` · 行情事项：${P.flow.marketDone?'已完成':'待处理'}`:''}。每次机会只买一类项目${P.market?'，两项均完成后结束':''}。</p>`;
 }
-function activeInvestment(g,P,m){return m.isConnected&&G().g===g&&g.pending===P&&!(P.flow&&P.flow.decision);}
+function activeInvestment(g,P,m,token){return (!token || U.isModalActive(token)) && m.isConnected && G().g===g && g.pending===P && !(P.flow&&P.flow.decision);}
 function finishInvestment(g,p,P,decision='bought'){
   if(G().g!==g||g.pending!==P)return;
   if(decision==='skipped'&&!P.flow.decision){
@@ -200,7 +213,7 @@ function showInvestmentOpportunity(g,p,P){
     return finishTurnAction();
   }
   if(flow.view!=='choices'&&P.deal){
-    if(P.market&&!P.impact){
+    if(P.market && !E.isMarketImpactApplied(g, P, P.market)){
       P.impact=A.marketImpact(g,P.market);P.quoteRecorded=true;
       if(E.hasPendingDebts(g)){
         E.activatePendingDebt(g);
@@ -223,12 +236,12 @@ function showInvestmentOpportunity(g,p,P){
       <div class="sec__total"><span>你的精力</span><b>${Math.round(p.energy)}</b></div>
       ${P.market?`<div class="sec__title">同时抽到的行情卡${flow.marketDone?'（已处理）':'（待处理）'}</div>${face('market',P.market)}`:''}
     </div>${foot(`<button class="btn btn--text" data-skip>放弃投资</button><button class="btn btn--tonal" data-property-market>查看再次挂牌房产（${E.propertyListings(g).length}）</button>${P.market&&!flow.marketDone?'<button class="btn btn--primary" data-market>处理行情卡</button>':''}`)}`,
-    {onMount(m){
-      $('[data-skip]',m).onclick=()=>{if(activeInvestment(g,P,m))finishInvestment(g,p,P,'skipped');};
-      $('[data-property-market]',m).onclick=()=>{if(!activeInvestment(g,P,m))return;delete P.deal;delete P.deckName;flow.view='choices';P.propertyMarket=true;showPropertyMarket(g,p,P);window.UiGame.saveState();};
-      const market=$('[data-market]',m);if(market)market.onclick=()=>setMarketOnly(g,p,P);
+    {onMount(m, token){
+      $('[data-skip]',m).onclick=()=>{if(activeInvestment(g,P,m,token))finishInvestment(g,p,P,'skipped');};
+      $('[data-property-market]',m).onclick=()=>{if(!activeInvestment(g,P,m,token))return;delete P.deal;delete P.deckName;flow.view='choices';P.propertyMarket=true;showPropertyMarket(g,p,P);window.UiGame.saveState();};
+      const market=$('[data-market]',m);if(market)market.onclick=()=>{if(U.isModalActive(token)&&m.isConnected)setMarketOnly(g,p,P);};
       $$('[data-k]',m).forEach(b=>b.onclick=()=>{
-        if(!activeInvestment(g,P,m))return;
+        if(!activeInvestment(g,P,m,token))return;
         const r=A.chooseDeck(g,b.dataset.k);if(!r.ok)return U.toast(r.msg,'err');
         showPending();window.UiGame.saveState();
       });
@@ -237,7 +250,7 @@ function showInvestmentOpportunity(g,p,P){
 
 /* 已卖出的实体房产在下一回合起挂牌，一次投资机会承接一份。 */
 function showPropertyMarket(g,p,P){
-  if(P.market && !P.impact){
+  if(P.market && !E.isMarketImpactApplied(g, P, P.market)){
     P.impact=A.marketImpact(g,P.market);P.quoteRecorded=true;
     if(E.hasPendingDebts(g)){
       E.activatePendingDebt(g);
@@ -292,6 +305,8 @@ function showDealCard(g, p, card, P){
   const energyOK = Math.round(p.energy) >= eCost;
   const minCost = A.dealCost(g, card, card.min||1);
   const others = g.players.filter(x=>x.id!==p.id && !x.out && !x.finished);
+  const jointOthers = others.filter(x=>!E.isPaused(x));
+  const maskOpp = oid => !!(window.UiGame && window.UiGame.isOpponentMasked && window.UiGame.isOpponentMasked(g, oid));
   const solo = E.isSolo(g);
   /* 机构合伙的分账读自引擎的纯函数 —— 界面上写的数字必须与实扣一致 */
   const orgPlans = window.OPERATIONS.partners.map(x=>A.orgPartnerPlan(g,card,x.id));
@@ -323,12 +338,12 @@ function showDealCard(g, p, card, P){
       </label>`).join('')}
     </div>` : `
     <div class="sec__title" style="margin-top:12px">202 联合购买</div>
-    <p class="hint">可与多名玩家共同购买，按出资比例分配现金流与资本利得。需要首付 ${money(card.dp)}，你的现金 ${money(p.cash)}。</p>
+    <p class="hint">可与多名处于可行动状态的玩家共同购买，按出资比例分配现金流与资本利得。需要首付 ${money(card.dp)}，你的现金 ${money(p.cash)}。</p>
     <div class="rowlist" id="jointRows">
-      ${others.map(o=>`<div class="rowlist__row">
-        <span><input type="checkbox" data-jp="${o.id}"> ${o.icon} ${esc(o.name)}（现金 ${money(o.cash)}）</span>
+      ${jointOthers.length ? jointOthers.map(o=>`<div class="rowlist__row">
+        <span><input type="checkbox" data-jp="${o.id}"> ${o.icon} ${esc(o.name)}${maskOpp(o.id) ? '' : `（现金 ${money(o.cash)}）`}</span>
         <input type="number" class="textfield" style="width:120px;padding:6px 8px" data-jamt="${o.id}" value="0" step="1000" min="0">
-      </div>`).join('')}
+      </div>`).join('') : '<p class="muted">当前没有可参与合购的其他玩家（休养 / 暂停或已终龄玩家不可出资）。</p>'}
       <div class="rowlist__row"><span>你需出资</span><b id="jointMine">${money(card.dp)}</b></div>
     </div>`) : '';
 
@@ -336,12 +351,13 @@ function showDealCard(g, p, card, P){
      把一张自己吃不下的投资机会卖出去换现金，现实里并无对应场景
      （机构完全可以自己找项目，不必为你「看过一眼」付费）。
      多人模式照常可以卖给其他玩家。 */
-  const sellHtml = (!solo && others.length) ? `
+  const sellOthers = others.filter(x=>!E.isPaused(x));
+  const sellHtml = (!solo && sellOthers.length) ? `
     <div class="sec__title" style="margin-top:12px">把投资卡卖给其他玩家</div>
     <p class="hint">自己买不起时，可以把抽到的投资卡出售给其他玩家换取现金（对方需自付首付）。</p>
     <div class="rowlist">
-      ${others.map(o=>`<div class="rowlist__row">
-        <span>${o.icon} ${esc(o.name)}（现金 ${money(o.cash)}）</span>
+      ${sellOthers.map(o=>`<div class="rowlist__row">
+        <span>${o.icon} ${esc(o.name)}${maskOpp(o.id) ? '' : `（现金 ${money(o.cash)}）`}</span>
         <span><input type="number" class="textfield" style="width:110px;padding:6px 8px" data-sp="${o.id}" value="1000" step="500" min="0">
         <button class="btn btn--s btn--outline" data-sellto="${o.id}">出售</button></span>
       </div>`).join('')}
@@ -367,8 +383,9 @@ function showDealCard(g, p, card, P){
       <button class="btn btn--tonal" data-loan>先贷款</button>
       <button class="btn btn--primary" data-buy ${(affordable && energyOK)?'':'disabled'}>${energyOK ? '确认买入' : '精力不足'}</button>
     `)}`,
-    { onMount(m){
+    { onMount(m, token){
       const q = $('#qty', m);
+      let submitted = false;
       const upd = ()=>{
         const n = q ? Math.max(card.min, Math.min(card.max, Math.round(+q.value||card.min))) : 1;
         const c = A.dealCost(g, card, n);
@@ -421,84 +438,68 @@ function showDealCard(g, p, card, P){
       $$('[name=orgPlan]',m).forEach(r=>r.onchange=upd);
       upd();
       $$('[data-jamt]',m).forEach(inp=>{ inp.oninput = upd; });
-      $('[data-return-choices]',m).onclick=()=>{if(!activeInvestment(g,P,m))return;P.flow.view='choices';showPending();window.UiGame.saveState();};
+      $('[data-return-choices]',m).onclick=()=>{if(!activeInvestment(g,P,m,token))return;P.flow.view='choices';showPending();window.UiGame.saveState();};
       $('[data-pass]',m).onclick = ()=>{
-        if(!m.isConnected||g.pending!==P||P.flow.decision)return;
+        if(submitted || !activeInvestment(g,P,m,token)) return;
+        submitted = true;
         finishInvestment(g,p,P,'skipped');
       };
-      $('[data-loan]',m).onclick = ()=>{ U.closeModal(); window.UiGame.onMenu('loan'); };
-      if($('[data-market]',m)) $('[data-market]',m).onclick = ()=>{ setMarketOnly(g, p, P); };
+      $('[data-loan]',m).onclick = ()=>{ if(!U.isModalActive(token)) return; U.closeModal(); window.UiGame.onMenu('loan'); };
+      if($('[data-market]',m)) $('[data-market]',m).onclick = ()=>{ if(U.isModalActive(token)&&m.isConnected) setMarketOnly(g, p, P); };
       $$('[data-sellto]',m).forEach(b=>b.onclick=()=>{
-        if(!activeInvestment(g,P,m))return;
-        const price = Math.round(+$('[data-sp="'+b.dataset.sellto+'"]',m).value||0);
-        const r = A.sellOpportunity(g, card, +b.dataset.sellto, price);
-        if(!r.ok) return U.toast(r.msg, 'err');
+        if(submitted || !activeInvestment(g,P,m,token)) return;
+        const oid = +b.dataset.sellto;
+        const raw = String($('[data-sp="'+oid+'"]',m).value ?? '').trim();
+        const price = raw === '' ? NaN : Number(raw);
+        if(!Number.isSafeInteger(price) || price < 0) return U.toast('转让金额须为非负整数', 'err');
+        submitted = true;
+        const r = A.sellOpportunity(g, card, oid, price);
+        if(!r.ok){
+          submitted = false;
+          const msg = (maskOpp(oid) && /现金不足/.test(r.msg || '')) ? `${(g.players[oid]||{}).name||'对方'} 当前条件不满足受让该机会。` : r.msg;
+          return U.toast(msg, 'err');
+        }
         finishInvestment(g,p,P,'transferred'); U.toast('投资卡转让完成', 'ok');
       });
       const buyBtn = $('[data-buy]',m);
       buyBtn.onclick = ()=>{
-        if(!buyBtn.isConnected||g.pending!==P||P.flow.decision)return;
+        if(submitted || buyBtn.disabled || !activeInvestment(g,P,m,token) || !buyBtn.isConnected) return;
         const n = q ? Math.max(card.min, Math.min(card.max, Math.round(+q.value||card.min))) : 1;
         /* 单人模式：所选机构直接走合伙路径，实扣本人约定份额首付。 */
         const choice=$('[name=orgPlan]:checked',m);
         if(choice&&choice.value!=='independent'){
+          submitted = true; buyBtn.disabled = true;
           const r = A.buyDealWithOrg(g, card, orgPlan.contract.id);
-          if(!r.ok) return U.toast(r.msg, 'err');
+          if(!r.ok){ submitted = false; buyBtn.disabled = false; return U.toast(r.msg, 'err'); }
           finishInvestment(g,p,P);
           window.UiGame.renderAll();
           U.toast(`与机构合伙买入成功：你出资 ${money(r.mine)}（${Math.round(r.share*100)}%），月现金流 +${money(r.cf)}`, 'ok');
           checkEscapePrompt(g, p);
           return;
         }
-        const useJoint = $('#jointMine', m) && card.kind==='realestate' && card.joint;
-        if(useJoint){
-          const parts = [];
-          $$('[data-jp]',m).forEach(cb=>{
-            if(!cb.checked) return;
-            const amt = Math.max(0, Math.round(+$('[data-jamt="'+cb.dataset.jp+'"]',m).value||0));
-            if(amt>0) parts.push({ id:+cb.dataset.jp, amt });
+        const checkedBoxes = ($('#jointMine', m) && card.kind==='realestate' && card.joint)
+          ? $$('[data-jp]', m).filter(cb=>cb.checked)
+          : [];
+        if(checkedBoxes.length > 0){
+          const parts = checkedBoxes.map(cb=>{
+            const raw = String(($('[data-jamt="'+cb.dataset.jp+'"]', m) || {}).value ?? '').trim();
+            return { id:+cb.dataset.jp, amt: raw === '' ? NaN : Number(raw) };
           });
-          const mine = A.dealCost(g, card, 1) - parts.reduce((s,x)=>s+x.amt,0);
-          if(mine <= 0) return U.toast('牵头玩家需要承担部分首付，合作方出资不能达到首付总额', 'err');
-          if(p.cash < mine) return U.toast('你的现金不足以承担出资部分', 'err');
-          for(const x of parts){
-            const o = g.players[x.id];
-            if(o.cash < x.amt) return U.toast(`${o.name} 现金不足 ${money(x.amt)}`, 'err');
+          submitted = true; buyBtn.disabled = true;
+          const r = A.buyDealJoint(g, card, parts);
+          if(!r.ok){
+            submitted = false; buyBtn.disabled = false;
+            return U.toast(r.msg, 'err');
           }
-          /* 联合购买也要付精力：发起人承担全额（跑流程的是他），参与方各承担六成。
-             谁都没有「不出力白拿一份」的可能，这符合现实中的分工成本。 */
-          const eFull = A.dealEnergy(card), ePart = Math.round(eFull * 0.6);
-          for(const x of parts){
-            const o = g.players[x.id];
-            if(Math.round(o.energy) < ePart) return U.toast(`${o.name} 的精力不足以参与这次联合购买（需 ${ePart} 点）`, 'err');
-          }
-          if(!A.needEnergy(p, eFull, `联合购买「${card.nm}」`).ok) return U.toast('你的精力不足，无法牵头这笔联合购买', 'err');
-          parts.forEach(x=>E.spendEnergy(g.players[x.id], ePart));
-          /* 执行联合购买 */
-          const total = A.dealCost(g, card, 1);
-          const myShare = mine/total;
-          p.cash -= mine;
-          p.assets.realEstate.push({ capital:!!card.capital,opProfile:card.opProfile,tier:card.tier,nm:card.nm+(mine<total?'（共有）':''), dp:mine, cost:Math.round(card.cost*myShare), cf:Math.round(card.cf*myShare), rent:Math.round((card.rent||0)*myShare), share:myShare, joint:parts.length>0 });
-          const sharedProperty=E.registerProperty(g,p,E.stampAsset(g,p.assets.realEstate[p.assets.realEstate.length-1]));
-          E.bump(p, 'dealsBought'); E.bump(p, 'investTotal', mine);
-          E.bump(p, 'cfGained', Math.round(card.cf*myShare));
-          E.milestone(g, p, `第 ${g.round} 轮与 ${parts.length} 位玩家联合购买「${card.nm}」，出资 ${money(mine)}（占比 ${Math.round(myShare*100)}%），月现金流 +${money(Math.round(card.cf*myShare))}`, 'good');
-          E.log(g, `${p.name} 联合购买 ${card.nm}，出资 ${money(mine)}（占比 ${Math.round(myShare*100)}%），月现金流 +${money(Math.round(card.cf*myShare))}`, 'good', p.name, { scope:'shared', participants:[p.id, ...parts.map(x=>x.id)], pid:p.id });
-          parts.forEach(x=>{
-            const o = g.players[x.id];
-            const sh = x.amt/total;
-            o.cash -= x.amt;
-            o.assets.realEstate.push({ capital:!!card.capital,opProfile:card.opProfile,tier:card.tier,nm:card.nm+'（共有）', dp:x.amt, cost:Math.round(card.cost*sh), cf:Math.round(card.cf*sh), rent:Math.round((card.rent||0)*sh), share:sh, joint:true });
-            E.registerProperty(g,o,E.stampAsset(g,o.assets.realEstate[o.assets.realEstate.length-1]),sharedProperty.id);
-            E.log(g, `${o.name} 参与联合购买 ${card.nm}，出资 ${money(x.amt)}（占比 ${Math.round(sh*100)}%），月现金流 +${money(Math.round(card.cf*sh))}`, 'good', o.name, { scope:'shared', participants:[p.id, ...parts.map(y=>y.id)], pid:o.id });
-          });
           finishInvestment(g,p,P);
+          window.UiGame.renderAll();
           U.toast('联合购买完成', 'ok');
           checkEscapePrompt(g, p);
           return;
         }
+        submitted = true; buyBtn.disabled = true;
         const r = A.buyDeal(g, card, { qty:n });
-        if(!r.ok) return U.toast(r.msg, 'err');
+        if(!r.ok){ submitted = false; buyBtn.disabled = false; return U.toast(r.msg, 'err'); }
         finishInvestment(g,p,P);
         U.toast(`买入成功，支出 ${money(r.cost)}`, 'ok');
         checkEscapePrompt(g, p);
@@ -539,41 +540,60 @@ function checkEscapePrompt(g, p){
 }
 
 /* ------------------------------ 市场行情 ------------------------------ */
-function showMarket(g, p, P, revealedSet){
+function showMarket(g, p, P, viewerPidArg){
   if(g.over){ U.closeModal(); return; }
-  if(!P.impact) P.impact = A.marketImpact(g, P.card);
+  if(!E.isMarketImpactApplied(g, P, P.card)) P.impact = A.marketImpact(g, P.card);
   if(!P.quoteRecorded){A.applyMarketQuote(g,P.card);P.quoteRecorded=true;}
   if(E.hasPendingDebts(g)){
     E.activatePendingDebt(g);
     window.UiGame.renderAll();window.UiGame.saveState();
     return showPending();
   }
-  const revealed = revealedSet || new Set();
-  /* 行情冲击只执行一次，交易清单每次按当前持仓重建，避免连续出售使用旧下标。
-     旧存档里的行情选项也在这里替换为带房产编号和份额价格的新选项。 */
+  if(viewerPidArg !== undefined){
+    Handover.game = g; Handover.pending = P; Handover.viewerPid = viewerPidArg; Handover.debtId = null;
+  } else if(Handover.game !== g || Handover.pending !== P){
+    clearHandover();
+  }
+  const activeViewer = (Handover.game === g && Handover.pending === P) ? Handover.viewerPid : null;
+  const hideOpp = !!(U.Setup && U.Setup.showAll === false && !g.over);
+  const curId = E.current(g).id;
+  const viewerId = hideOpp ? (activeViewer != null ? activeViewer : curId) : null;
+  const viewerPlayer = viewerId != null ? g.players[viewerId] : p;
+
   const card = P.card, opt = A.marketOptions(g, card, P.impact);
   P.impact.options = opt;
   const forced = (P.impact.forced||[]);
   const doneCheck = A.canCompleteMarket(g, P);
   const bizLimit = A.marketBusinessLimit(card);
-  const blockedReasons = (P.impact.disaster && P.impact.disaster.blockedReasons) ? Object.values(P.impact.disaster.blockedReasons) : [];
+  const blockedInfoMap = (P.impact.disaster && P.impact.disaster.blockedInfo) || {};
+  const blockedEntries = Object.values(blockedInfoMap);
+  const visibleBlockedReasons = hideOpp
+    ? blockedEntries.filter(info=>Array.isArray(info.owners) && info.owners.includes(viewerId)).map(info=>info.reason)
+    : blockedEntries.map(info=>info.reason);
+  const hasHiddenBlocked = hideOpp && blockedEntries.some(info=>!Array.isArray(info.owners) || !info.owners.includes(viewerId));
   const exemptions = (P.impact.disaster && P.impact.disaster.exemptions) ? Object.values(P.impact.disaster.exemptions) : [];
-  const isMasked = pid => !!(window.UiGame && window.UiGame.isOpponentMasked && window.UiGame.isOpponentMasked(g, pid));
-  const curId = E.current(g).id;
-  const optMasked = o => {
-    if(card.kind === 'disaster' && Array.isArray(o.owners) && o.owners.includes(curId)) return false;
-    return isMasked(o.pid) && !revealed.has(o.pid);
+
+  const optVisibleToViewer = o => {
+    if(!hideOpp) return true;
+    if(card.kind === 'disaster' && Array.isArray(o.owners)) return o.owners.includes(viewerId);
+    return o.pid === viewerId;
   };
-  const visibleOpts = opt.filter(o=>!optMasked(o));
+  const visibleOpts = opt.filter(optVisibleToViewer);
   const hiddenByPid = new Map();
-  opt.forEach(o=>{
-    if(!optMasked(o)) return;
-    const arr = hiddenByPid.get(o.pid) || [];
-    arr.push(o);
-    hiddenByPid.set(o.pid, arr);
-  });
+  if(hideOpp){
+    opt.forEach(o=>{
+      if(optVisibleToViewer(o)) return;
+      const targetPids = (card.kind === 'disaster' && Array.isArray(o.owners) && o.owners.length) ? o.owners : [o.pid];
+      targetPids.forEach(tpid=>{
+        if(tpid === viewerId) return;
+        const arr = hiddenByPid.get(tpid) || [];
+        arr.push(o);
+        hiddenByPid.set(tpid, arr);
+      });
+    });
+  }
   const forcedRows = forced.map(x=>{
-    const maskedForced = isMasked(x.pid) && !revealed.has(x.pid);
+    const maskedForced = hideOpp && x.pid !== viewerId;
     const label = maskedForced ? `${x.who} 触发融券强制平仓（明细已隐藏）` : x.text;
     return `<div class="rowlist__row"><span>${esc(label)}</span><b class="${maskedForced?'muted':(x.good?'pos':'neg')}">${maskedForced?'已隐藏':(x.good?'获利':'亏损')}</b></div>`;
   }).join('');
@@ -586,43 +606,42 @@ function showMarket(g, p, P, revealedSet){
     const hasDis = list.some(x=>x.kind==='disaster'||x.kind==='land-disaster');
     return `<div class="rowlist__row" data-masked-market-player="${pid}">
       <span>🔒 <b>${esc(pl ? pl.name : '')}</b> · ${hasDis ? '须由本人确认受灾选择' : '有可处理的市场操作（已隐藏持仓与金额）'}</span>
-      <button class="btn btn--s btn--tonal" data-reveal-opponent="${pid}">交由本人查看并操作</button>
+      <button class="btn btn--s btn--tonal" data-reveal-opponent="${pid}">${pid === curId ? `交回 ${esc(pl ? pl.name : '')}` : '交由本人查看并操作'}</button>
     </div>`;
   }).join('');
   U.openModal(`
-    <div class="modal__head"><h3>📈 市场行情</h3></div>
+    <div class="modal__head"><h3>📈 市场行情${hideOpp && activeViewer != null && viewerPlayer ? ` · ${esc(viewerPlayer.name)}接手` : ''}</h3></div>
     <div class="modal__body">
       ${P.returnOpportunity?opportunityProgress(P.returnOpportunity):''}
       ${face('market', card)}
       ${P.impact.note?`<p class="hint">${esc(P.impact.note)}</p>`:''}
       ${!doneCheck.ok && doneCheck.missing && doneCheck.missing.length?`<p class="hint neg" data-disaster-required>⚠️ 灾害损失必须处理：<b>${doneCheck.missing.map(x=>esc(x.name)).join('、')}</b> 须各选择 1 处受灾资产确认损失后，才能完成市场结算。</p>`:''}
-      ${blockedReasons.length?`<p class="hint" data-disaster-constraint>约束说明：${esc(blockedReasons[0])}</p>`:''}
+      ${visibleBlockedReasons.length?`<p class="hint" data-disaster-constraint>约束说明：${esc(visibleBlockedReasons[0])}</p>`:(hasHiddenBlocked?`<p class="hint" data-disaster-constraint-masked>共有产权约束提示：部分受灾玩家的可选范围受共有规则限制，请交由本人查看后确认。</p>`:'')}
       ${exemptions.length?`<p class="hint" data-disaster-exemption>共有互斥豁免：${exemptions.map(x=>`${esc(x.name)}（${esc(x.reason)}）`).join('；')}</p>`:''}
       ${isFinite(bizLimit)?`<p class="hint" data-business-limit>限次规则：本次并购每位玩家最多可选择 <b>${bizLimit}</b> 家经营项目出售（也可放弃不卖）。</p>`:''}
       ${forced.length?`<div class="sec"><div class="sec__title">强制平仓结算</div>
         <div class="rowlist">${forcedRows}</div></div>`:''}
       ${(visibleOpts.length || hiddenRows)?`
-        <div class="sec__title">市场交易（所有符合条件的玩家均可操作）</div>
+        <div class="sec__title">市场交易（${hideOpp && viewerPlayer ? `当前视图：${esc(viewerPlayer.name)}` : '所有符合条件的玩家均可操作'}）</div>
         <div class="rowlist">
           ${visibleOpts.map(renderOptRow).join('')}
           ${hiddenRows}
         </div>
-        ${revealed.size ? `<p class="hint" style="margin-top:6px"><button class="btn btn--s btn--text" data-hide-opponents>重新隐藏对手明细</button></p>` : ''}`:`<p class="muted">${card.kind==='disaster'?'所有受影响玩家的灾害损失已处理完毕（或无人持有受灾类型资产）。':isFinite(bizLimit)&&P.impact.used&&Object.keys(P.impact.used).length?'本次并购名额已用完或无更多可售经营项目。':'本轮没有可交易的资产。'}</p>`}
-      <div class="sec__total" style="margin-top:12px"><span>你的现金</span><span class="money">${money(p.cash)}</span></div>
+        ${hideOpp && activeViewer != null ? `<p class="hint" style="margin-top:6px"><button class="btn btn--s btn--text" data-hide-opponents>交回 ${esc(p.name)} 并隐藏对手明细</button></p>` : ''}`:`<p class="muted">${card.kind==='disaster'?'所有受影响玩家的灾害损失已处理完毕（或无人持有受灾类型资产）。':isFinite(bizLimit)&&P.impact.used&&Object.keys(P.impact.used).length?'本次并购名额已用完或无更多可售经营项目。':'本轮没有可交易的资产。'}</p>`}
+      <div class="sec__total" style="margin-top:12px"><span>${hideOpp && activeViewer != null && viewerPlayer ? `${esc(viewerPlayer.name)} 的现金` : '你的现金'}</span><span class="money">${money((viewerPlayer || p).cash)}</span></div>
       <p class="hint">提示：行情卡对所有玩家的同类资产同时生效，可按顺序为每位玩家操作。</p>
     </div>
     ${foot(`${P.returnOpportunity&&!P.returnOpportunity.flow.decision?'<button class="btn btn--tonal" data-market-back>返回投资，行情稍后处理</button>':''}<button class="btn btn--primary" data-ok ${doneCheck.ok?'':'disabled'}>${doneCheck.ok?'完成市场结算':'请先选择受灾资产'}</button>`)}`,
     { onMount(m, token){
       $$('[data-reveal-opponent]',m).forEach(b=>b.onclick=()=>{
         if(!U.isModalActive(token) || G().g !== g || g.pending !== P) return;
-        revealed.add(+b.dataset.revealOpponent);
-        showMarket(g, p, P, revealed);
+        const targetPid = +b.dataset.revealOpponent;
+        showMarket(g, p, P, targetPid === curId ? null : targetPid);
       });
       const hideBtn = $('[data-hide-opponents]',m);
       if(hideBtn) hideBtn.onclick = ()=>{
         if(!U.isModalActive(token) || G().g !== g || g.pending !== P) return;
-        revealed.clear();
-        showMarket(g, p, P, revealed);
+        showMarket(g, p, P, null);
       };
       $$('[data-sell]',m).forEach(b=>b.onclick=()=>{
         // 重绘、关闭弹层或恢复存档后，旧按钮不能再次提交，也不能操作另一局的状态。
@@ -632,16 +651,16 @@ function showMarket(g, p, P, revealedSet){
         b.disabled=true;
         const r = A.marketSell(g, o);
         if(!r.ok){
-          showMarket(g,p,P,revealed);
+          showMarket(g,p,P,activeViewer);
           return U.toast(r.msg || '操作失败，本次未执行交易。', 'err');
         }
         window.UiGame.renderAll();
-        showMarket(g, p, P, revealed);
+        showMarket(g, p, P, activeViewer);
         window.UiGame.saveState();
         if(o.kind==='savings') U.toast(`已兑付 ${esc(r.label)}，到账 ${money(r.proceeds)}`, 'ok');
       });
-      const back=$('[data-market-back]',m);if(back)back.onclick=()=>{if(U.isModalActive(token)&&m.isConnected)returnFromMarket(g,p,P,false);};
-      $('[data-ok]',m).onclick = ()=>{if(U.isModalActive(token)&&m.isConnected&&g.pending===P)returnFromMarket(g,p,P,true);};
+      const back=$('[data-market-back]',m);if(back)back.onclick=()=>{if(U.isModalActive(token)&&m.isConnected){clearHandover();returnFromMarket(g,p,P,false);}};
+      $('[data-ok]',m).onclick = ()=>{if(U.isModalActive(token)&&m.isConnected&&g.pending===P){clearHandover();returnFromMarket(g,p,P,true);}};
     }});
 }
 
@@ -760,7 +779,8 @@ function showDeficit(g, p, P){
   const isDebt = !!P.debtId;
   const f = p.inFT ? E.ftFinance(p) : E.finance(p);
   const queueLeft = isDebt ? E.pendingDebts(g).length : 0;
-  const needHandover = isDebt && window.UiGame && window.UiGame.isOpponentMasked && window.UiGame.isOpponentMasked(g, p.id) && !P._handoverConfirmed;
+  const isHandoverConfirmed = !!(isDebt && Handover.game === g && Handover.pending === P && Handover.debtId === P.debtId);
+  const needHandover = isDebt && window.UiGame && window.UiGame.isOpponentMasked && window.UiGame.isOpponentMasked(g, p.id) && !isHandoverConfirmed;
   if(needHandover){
     U.openModal(`
       <div class="modal__head"><h3>🔒 ${esc(p.name)} · 待处理资金缺口</h3></div>
@@ -771,7 +791,7 @@ function showDeficit(g, p, P){
       { onMount(m, token){
         $('[data-debt-handover]', m).onclick = ()=>{
           if(!U.isModalActive(token) || G().g !== g || g.pending !== P) return;
-          P._handoverConfirmed = true;
+          Handover.game = g; Handover.pending = P; Handover.viewerPid = p.id; Handover.debtId = P.debtId;
           showDeficit(g, p, P);
         };
       }});
@@ -1102,5 +1122,5 @@ function showFTEvent(g, p, P){
     }});
 }
 
-window.UiPending = { showPending, face };
+window.UiPending = { showPending, face, clearHandover };
 })();

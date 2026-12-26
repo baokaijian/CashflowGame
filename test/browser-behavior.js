@@ -1338,6 +1338,195 @@ window.addEventListener('load', function(){
     window.UI.closeModal();
   });
 
+  step('AU 三轮T1：现金转账输入校验、防截断取整与旧回调失效',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AU. 三轮T1 现金转账弹窗与边界 ===');
+    var U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+    p0.cash=10000;p1.cash=500;U.renderAll();
+    U.onMenu('trade');q('#modal [data-cash]').click();
+    var inp=q('#cashAmt'),btn=q('#modal [data-oid="1"]');
+    var badVals=['-1000','0','0.5','','10001','15000'];
+    var allRejected=true;
+    badVals.forEach(function(v){
+      inp.value=v;btn.click();
+      if(p0.cash!==10000||p1.cash!==500) allRejected=false;
+    });
+    ok(allRejected&&!!q('#cashAmt'),'非法与超额转账金额全部拒绝、余额不变且保留弹窗可重试');
+    var oldBtnFn=btn.onclick;
+    inp.value='1000';btn.click();
+    ok(p0.cash===9000&&p1.cash===1500,'合法转账 ¥1,000 精确守恒（¥9,000 / ¥1,500）');
+    oldBtnFn();
+    ok(p0.cash===9000&&p1.cash===1500,'确认后重放旧收款人按钮回调不得二次转账');
+    U.onMenu('trade');q('#modal [data-cash]').click();
+    var btn2=q('#modal [data-oid="1"]'),oldFn2=btn2.onclick;
+    q('#modal [data-close]').click();oldFn2();
+    ok(p0.cash===9000&&p1.cash===1500,'取消关闭后重放旧收款人按钮回调不得转账');
+    U.onMenu('trade');q('#modal [data-cash]').click();
+    q('#cashAmt').value='1000';q('#modal [data-oid="1"]').click();
+    ok(p0.cash===8000&&p1.cash===2500,'再次主动发起相同金额 ¥1,000 正常成交');
+    window.UI.closeModal();
+  });
+
+  step('AV 三轮T2：休养合购禁止与失格原子拒扣不降级',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AV. 三轮T2 休养禁合购与原子拒扣 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+    p0.cash=999999;p1.cash=765432;p0.energy=100;p1.energy=100;
+    p1.pausedThisTurn=true;
+    var cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    E.setPending(g,{type:'opportunity202',deal:cf1,choices:['capgain','cashflow'],flow:{version:1,cards:{cashflow:cf1},view:'deal',decision:null,marketDone:true}});
+    window.UiPending.showPending();
+    ok(!q('[data-jp="1"]'),'乙休养期间合购界面不提供乙作为出资人');
+    window.UI.closeModal();
+    p1.pausedThisTurn=false;
+    window.UiPending.showPending();
+    var cb=q('[data-jp="1"]'),jamt=q('[data-jamt="1"]');
+    cb.checked=true;cb.dispatchEvent(new Event('change'));
+    jamt.value='100000';jamt.dispatchEvent(new Event('input'));
+    p1.pausedThisTurn=true;
+    q('[data-buy]').click();
+    ok(p0.cash===999999&&p1.cash===765432&&g.pending&&g.pending.flow&&!g.pending.flow.decision,'勾选后失去资格时整笔合购拒绝，乙仍为 ¥765,432 且不降级为甲独购');
+    p1.pausedThisTurn=false;
+    q('[data-buy]').click();
+    ok(p1.cash===665432&&p0.cash===999999-(cf1.dp-100000)&&!g.pending,'乙恢复后合法合购成功，乙余额 ¥665,432');
+    window.UI.closeModal();
+  });
+
+  step('AW 三轮T3：信息框旧确定回调不清除新待办且不触发扣款',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AW. 三轮T3 信息框失效回调防护 ===');
+    var E=window.Engine;
+    window.UI.closeModal();window.startGame({rule:'101',mode:'solo',seed:42,names:['回调甲']});
+    var g=window.Game.g,p=g.players[0];p.cash=10000;
+    E.setPending(g,{type:'info',ico:'ℹ️',title:'普通提示',msg:'测试信息'});
+    window.UiPending.showPending();
+    var oldOkBtn=q('#modal [data-ok]'),oldInfoFn=oldOkBtn.onclick;
+    oldOkBtn.click();
+    ok(!g.pending,'普通信息框首次确定正常关闭待办');
+    var dCard={id:'dd-250',nm:'新账单250',cost:250,scale:'basic'};
+    var dLocked={base:250,extraBase:0,cost:250,extraPay:0,mult:1,factor:1,kind:'basic',damp:1,lv:1,levelName:'L1',why:'',added:0};
+    E.setPending(g,{type:'doodad',card:dCard,cost:dLocked});
+    window.UiPending.showPending();
+    oldInfoFn();
+    ok(g.pending&&g.pending.type==='doodad'&&p.cash===10000,'重放旧信息框确定回调不能清除新 ¥250 账单或扣款');
+    q('#modal [data-ok]').click();
+    ok(!g.pending&&p.cash===9750,'使用当前合法按钮正常支付 ¥250');
+    window.UI.closeModal();
+  });
+
+  step('AX 三轮T7：共享设备余额隐藏、M34约束脱敏、三人M36单人交接与M12读档重交接',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AX. 三轮T7 共享设备隐私与交接 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:3,seed:42,names:['甲','乙','丙'],showAll:false});
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1],p2=g.players[2];
+    p0.cash=999999;p1.cash=87654;p2.cash=12345;
+    p0.assets.business.push({nm:'甲挂售小店',cost:20000,cf:400});
+    U.renderAll();
+    ok(q('#playerList').textContent.indexOf('87,654')<0,'关闭对手明细时玩家栏不展示乙余额 ¥87,654');
+    U.onMenu('trade');
+    ok(q('#modal').textContent.indexOf('87,654')<0,'玩家间交易弹窗不展示乙余额 ¥87,654');
+    q('#modal [data-cash]').click();
+    ok(q('#modal').textContent.indexOf('87,654')<0,'现金转账弹窗不展示乙余额 ¥87,654');
+    window.UI.closeModal();
+    U.onMenu('trade');q('#modal [data-sell]').click();
+    ok(q('#modal').textContent.indexOf('87,654')<0,'选择买家弹窗不展示乙余额 ¥87,654');
+    window.UI.closeModal();
+    var cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    E.setPending(g,{type:'opportunity202',deal:cf1,choices:['capgain','cashflow'],flow:{version:1,cards:{cashflow:cf1},view:'deal',decision:null,marketDone:true}});
+    window.UiPending.showPending();
+    ok(q('#modal').textContent.indexOf('87,654')<0,'合购界面不展示乙余额 ¥87,654');
+    E.clearPending(g);window.UI.closeModal();
+
+    /* 场景2：M34 约束说明不得提前泄露乙的独有住宅名 */
+    g.players.forEach(function(pl){pl.assets.realEstate=[];});
+    var rSolo={nm:'乙绝密独有住宅',dp:100000,cost:200000,rent:1000,cf:600,tier:'res'};
+    var rSh1={nm:'乙丙共有住宅（共有）',dp:100000,cost:200000,rent:1000,cf:600,tier:'res',share:0.5,joint:true};
+    var rSh2={nm:'乙丙共有住宅（共有）',dp:100000,cost:200000,rent:1000,cf:600,tier:'res',share:0.5,joint:true};
+    p1.assets.realEstate.push(rSolo,rSh1);p2.assets.realEstate.push(rSh2);
+    E.registerProperty(g,p1,E.stampAsset(g,rSolo));
+    var shProp=E.registerProperty(g,p1,E.stampAsset(g,rSh1));
+    E.registerProperty(g,p2,E.stampAsset(g,rSh2),shProp.id);
+    var m34=window.DECK_MARKET_202.find(function(x){return x.id==='m34';});
+    E.setPending(g,{type:'market',card:m34,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    ok(q('#modal').textContent.indexOf('乙绝密独有住宅')<0,'M34 交接前约束说明不得提前写出乙的独有房名');
+    q('[data-reveal-opponent="1"]').click();
+    ok(q('#modal').textContent.indexOf('乙绝密独有住宅')>=0&&!!q('[data-sell]'),'交由乙本人后展示完整约束并允许完成共有选择');
+    q('[data-sell]').click();q('[data-ok]').click();
+
+    /* 场景3：三人 M36 先交乙再交丙，单人交接隔离 */
+    p1.assets.business=[{nm:'乙保密餐馆',cost:10000,cf:300}];
+    p2.assets.business=[{nm:'丙保密书店',cost:10000,cf:300}];
+    var m36=window.DECK_MARKET_202.find(function(x){return x.id==='m36';});
+    E.setPending(g,{type:'market',card:m36,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    q('[data-reveal-opponent="1"]').click();
+    ok(q('#modal').textContent.indexOf('乙保密餐馆')>=0&&q('#modal').textContent.indexOf('丙保密书店')<0,'M36 交给乙后只见乙项目');
+    q('[data-reveal-opponent="2"]').click();
+    ok(q('#modal').textContent.indexOf('丙保密书店')>=0&&q('#modal').textContent.indexOf('乙保密餐馆')<0,'M36 再交给丙后只见丙项目，清除乙上一屏授权');
+    q('[data-hide-opponents]').click();
+    ok(q('#modal').textContent.indexOf('丙保密书店')<0&&q('#modal').textContent.indexOf('乙保密餐馆')<0,'交回当前玩家后彻底清除临时授权');
+    q('[data-ok]').click();
+
+    /* 场景4：M12 乙欠款交接 -> 变卖 -> 自动保存 -> 重载后须重新交接 */
+    Object.keys(p1.assets).forEach(function(k){p1.assets[k]=[];});
+    p1.cash=0;p1.assets.stocks=[{symbol:'600036',shares:100,cost:50}];
+    E.queueCashDebt(g,{pid:1,amount:53180,totalLoss:58000,cashUsed:4820,reason:'做空强平',title:'强制平仓补款',source:'short-cover'});
+    E.activatePendingDebt(g);window.UiPending.showPending();
+    ok(!!q('[data-debt-handover]')&&q('#modal').textContent.indexOf('53,180')<0,'M12 乙欠款首次进入先走交接门禁');
+    q('[data-debt-handover]').click();
+    ok(q('#modal').textContent.indexOf('53,180')>=0&&!!q('[data-sellone]'),'乙接手后可见 ¥53,180 欠款与可变卖资产');
+    q('[data-sellone]').click();
+    U.saveState();U.tryRestore();
+    ok(!!q('[data-debt-handover]')&&q('#modal').textContent.indexOf('53,180')<0,'变卖后重新加载须重新交接，不持久化临时授权');
+    q('[data-debt-handover]').click();
+    var p1After=window.Game.g.players[1];
+    ok(q('#modal').textContent.indexOf('53,180')>=0&&q('#modal').textContent.indexOf(E.money(53180-p1After.cash))>=0&&!q('[data-sellone]')&&q('#modal').textContent.indexOf('600036')<0,'乙再次接手后显示准确剩余应付且已变卖资产不可再卖');
+    window.Game.g.pendingDebts=[];E.clearPending(window.Game.g);window.UI.Setup.showAll=true;window.UI.closeModal();
+  });
+
+  step('AY 三轮T8：贷款管家区分当前月还款与未来一年实际还款合计',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AY. 三轮T8 贷款管家月供与年还款 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'101',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p=g.players[0];
+    U.onMenu('loan');
+    var txt=q('#modal').textContent;
+    ok(txt.indexOf('¥9,500 / ¥1,990')>=0&&txt.indexOf('¥23,880')>=0,'101 双人种子42 贷款管家正确显示月收入/月还款 ¥9,500 / ¥1,990 与年还款 ¥23,880');
+    window.UI.closeModal();
+    p.liabs.home=1000;E.ensureLoans(p);
+    var mDue=E.finance(p).loanTotal,yDue=E.settlementPlan(p).loanTotal;
+    U.onMenu('loan');
+    var txt2=q('#modal').textContent;
+    ok(yDue<mDue*12&&txt2.indexOf(E.money(mDue))>=0&&txt2.indexOf(E.money(yDue))>=0,'年内还清场景下当前月供与未来一年实际还款分别精确显示');
+    window.UI.closeModal();
+  });
+
+  step('AZ 三轮T6：终龄排名净资产与后续共有灾害账面净资产区分展示',function(){return true;},function(){
+    OUT.push('');OUT.push('=== AZ. 三轮T6 终龄排名与共有灾害分开核算 ===');
+    var E=window.Engine,A=window.Act,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:3,seed:42,names:['甲','乙','丙'],showAll:true});
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1],p2=g.players[2];
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});E.LOAN_KEYS.forEach(function(k){pl.liabs[k]=0;});E.ensureLoans(pl);});
+    var b0={nm:'共有住宅B（共有）',dp:193500,cost:387000,projectDebt:193500,rent:2000,cf:1200,share:0.5,joint:true,tier:'res'};
+    var b1={nm:'共有住宅B（共有）',dp:193500,cost:387000,projectDebt:193500,rent:2000,cf:1200,share:0.5,joint:true,tier:'res'};
+    p0.assets.realEstate.push(b0);p1.assets.realEstate.push(b1);
+    var prop=E.registerProperty(g,p0,E.stampAsset(g,b0));E.registerProperty(g,p1,E.stampAsset(g,b1),prop.id);
+    p0.cash=0;p0.liabs.home=236682;p2.cash=0;p2.liabs.home=120000;p1.cash=0;p1.liabs.home=493500;
+    g.players.forEach(function(pl){E.ensureLoans(pl);});
+    p0.age=70;p0.settledYears=50;g.cur=0;E.endTurn(g);
+    var m34=window.DECK_MARKET_202.find(function(x){return x.id==='m34';});
+    E.setPending(g,{type:'market',card:m34,p:1,title:'市场行情',ico:'📈'});
+    g.pending.impact=A.marketImpact(g,m34);
+    A.marketSell(g,A.marketOptions(g,m34,g.pending.impact)[0]);E.clearPending(g);
+    p1.age=70;p1.settledYears=50;p2.age=70;p2.settledYears=50;E.endTurn(g);E.endTurn(g);
+    U.winnerModal();
+    var wTxt=q('#modal').textContent;
+    ok(g.over&&g.winner===0&&wTxt.indexOf('-¥43,182')>=0&&wTxt.indexOf('-¥236,682')>=0&&wTxt.indexOf('终龄排名净资产')>=0,'终局战绩判甲获胜并清晰区分终龄排名净资产 -¥43,182 与当前账面 -¥236,682');
+    window.UI.closeModal();
+  });
+
   /* ---------------- 状态机驱动 ---------------- */
   var timer = setInterval(function(){
     if(i >= STEPS.length){

@@ -61,7 +61,8 @@ test('急售、灾害和理财到期均移除未来收益，剩余持仓继续�
   if(path==='灾害')sell(g,{kind:'disaster',target:r.nm});
   if(path==='理财'){
    E.setPending(g,{type:'market',card:{kind:'savings',rate:1.05}});
-   const opt=A.marketOptions(g,g.pending.card).find(x=>x.assetKind==='savings');assert(A.marketSell(g,opt).ok);
+   g.pending.impact=A.marketImpact(g,g.pending.card);
+   const opt=A.marketOptions(g,g.pending.card,g.pending.impact).find(x=>x.assetKind==='savings');assert(A.marketSell(g,opt).ok);
   }
   assert.equal(E.ftMonthly(p),path==='理财'?100010:60);
  }

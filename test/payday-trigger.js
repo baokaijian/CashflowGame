@@ -78,7 +78,16 @@ for(const mode of ['solo','age']) for(const rule of ['101','202']) for(const see
       E.clearPending(g);
       E.resolveSpace(g,p,{...ld,deficit:0});
     }
-    // 卡片行为由 lifecycle-regression 覆盖，本测试只核验时间和结算。
+    // 卡片行为由 lifecycle-regression 覆盖，本测试只核验时间和结算；若落到行情格先应用正式行情影响。
+    if(g.pending && (g.pending.type==='market' || (g.pending.type==='opportunity202' && g.pending.market))){
+      const mc=g.pending.type==='market'?g.pending.card:g.pending.market;
+      if(!E.isMarketImpactApplied(g,g.pending,mc)) g.pending.impact=ctx.Act.marketImpact(g,mc);
+      while(mc.kind==='disaster' && !ctx.Act.canCompleteMarket(g,g.pending).ok){
+        const opts=ctx.Act.marketOptions(g,mc,g.pending.impact);
+        if(!opts.length) break;
+        ctx.Act.marketSell(g,opts[0]);
+      }
+    }
     E.clearPending(g);
     const afterAge=p.age;
     E.endTurn(g);

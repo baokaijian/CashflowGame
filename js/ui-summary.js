@@ -428,8 +428,16 @@ function sparkline(track, key, label, fmt){
 /* 抽出来是为了让「屏幕上看到的」和「导出文件里的」保证是同一份数据 ——
    两处各写一遍，迟早会对不上。 */
 function metricsOf(g, p, m){
+  const hasFinalRank = !!(g && g.mode === 'age' && p && p.finalRankNetWorth != null && Number.isFinite(p.finalRankNetWorth));
+  const rankNw = hasFinalRank ? p.finalRankNetWorth : m.nw;
+  const nwRows = hasFinalRank && rankNw !== m.nw
+    ? [
+        ['终龄排名净资产', money(rankNw), p.finalRankSource === 'legacy-compat' ? '旧档兼容排名值' : (p.finalRankSource === 'legacy-track' ? '历史终龄轨迹' : `${p.finalRankAge || g.endAge} 岁完成结算时锁定`)],
+        ['当前账面净资产', money(m.nw), `受后续市场影响 · 峰值 ${money(m.peakNet)}`]
+      ]
+    : [['结束时净资产', money(m.nw), hasFinalRank ? `与终龄排名值一致 · 峰值 ${money(m.peakNet)}` : `峰值 ${money(m.peakNet)}`]];
   return [
-    ['结束时净资产', money(m.nw), `峰值 ${money(m.peakNet)}`],
+    ...nwRows,
     ['被动收入峰值', money(m.peakPassive), `出圈门槛 ${money(m.target)}`],
     ['累计投入', money(m.invested), `${m.buys} 笔买入 · 新增现金流 ${money(m.cfGained)}/月`],
     ['现金峰值', money(m.peakCash), m.f.totalExpenses > 0 ? `≈ ${m.safetyMonths.toFixed(1)} 个月支出` : '—'],
@@ -448,7 +456,7 @@ function metricsOf(g, p, m){
 /* Markdown 与 JSON 两个导出器共用 analyzeAll()，保证两份文件说的是同一套数字。
    全部数据来自 engine 全程采集的 stats / track / milestones，不额外臆测。 */
 function analyzeAll(g){
-  const ranked = g.players.slice().sort((a, b)=> E.netWorth(b) - E.netWorth(a));
+  const ranked = E.rankPlayers ? E.rankPlayers(g) : g.players.slice().sort((a, b)=> E.netWorth(b) - E.netWorth(a));
   return g.players.map(p=>{
     const m = collect(g, p);
     const sc = scoreOf(g, p, m);
@@ -456,6 +464,7 @@ function analyzeAll(g){
       p, m, sc,
       out: outcomeOf(g, p),
       cls: classDetail(g, p, m),
+      rankNetWorth: E.rankNetWorth ? E.rankNetWorth(g, p) : m.nw,
       rank: ranked.findIndex(x=> x.id === p.id) + 1
     };
   });
@@ -522,13 +531,12 @@ function exportMarkdown(g){
     L.push(`## ${i + 1}/${all.length} · ${p.name} · ${p.job.name}`);
     L.push('');
     if(maskedOpponent(g, p)){
-      L.push('> 对局进行中已关闭「显示对手财务明细」，仅保留公开概览（开启显示、轮到该玩家或本局结束后可导出完整明细）。');
+      L.push('> 对局进行中已关闭「显示对手财务明细」，仅保留公开状态（开启显示、轮到该玩家或本局结束后可导出完整明细）。');
       L.push('');
       L.push('| 项目 | 内容 |');
       L.push('| --- | --- |');
       L.push(`| 状态 | ${out.ico} ${out.title}${p.outReason ? `（${p.outReason}）` : ''} |`);
-      L.push(`| 净资产排名 | 第 ${rank} / ${all.length} 名 |`);
-      L.push(`| 现金 / 净资产 | ${money(p.cash)} / ${money(m.nw)} |`);
+      L.push(`| 财务明细 | 已隐藏 |`);
       L.push(`| 当前年龄 | ${E.isAgeMode(g) ? `${m.age} 岁` : `第 ${m.rounds} 轮`} |`);
       L.push('');
       return;
@@ -624,17 +632,16 @@ function exportJSON(g){
           name: p.name,
           job: p.job.name,
           masked: true,
-          note: '对局进行中已关闭显示对手财务明细，仅保留公开概览',
+          note: '对局进行中已关闭显示对手财务明细，仅保留公开状态',
           outcome: { key: out.key, title: out.title, reason: p.outReason || '' },
-          rank: { position: rank, of: all.length },
-          publicOverview: { cash: p.cash, netWorth: m.nw, age: m.age, rounds: m.rounds, escaped: m.escaped }
+          publicOverview: { age: m.age, rounds: m.rounds, escaped: m.escaped }
         };
       }
       return {
         name: p.name,
         job: p.job.name,
         outcome: { key: out.key, title: out.title, desc: out.desc, reason: p.outReason || '' },
-        rank: { position: rank, of: all.length },
+        rank: { position: rank, of: all.length, rankNetWorth: a.rankNetWorth, finalRankNetWorth: p.finalRankNetWorth != null ? p.finalRankNetWorth : null, finalRankSource: p.finalRankSource || null },
         grade: { total: sc.total, grade: sc.grade, text: sc.gradeText, verdict: verdictOf(g, p, m, sc) },
         socialClass: {
           level: cls.lv,
@@ -650,7 +657,10 @@ function exportJSON(g){
         },
         metrics: {
           rounds: m.rounds, age: m.age, escapeTarget: m.target,
-          netWorth: m.nw, peakNetWorth: m.peakNet,
+          netWorth: m.nw, rankNetWorth: a.rankNetWorth,
+          finalRankNetWorth: p.finalRankNetWorth != null ? p.finalRankNetWorth : null,
+          finalRankSource: p.finalRankSource || null,
+          peakNetWorth: m.peakNet,
           passiveIncome: m.f.passive, peakPassiveIncome: m.peakPassive,
           totalIncome: m.f.totalIncome, totalExpenses: m.f.totalExpenses, monthlyCashflow: m.f.cashflow,
           cash: p.cash, peakCash: m.peakCash, safetyMonths: +m.safetyMonths.toFixed(2),
@@ -693,7 +703,6 @@ function reportHTML(g, pid){
       </div>`
     : '';
   if(maskedOpponent(g, p)){
-    const nw = E.netWorth(p);
     return `
       <div class="modal__head"><h3>📊 本局复盘报告</h3>
         <p class="muted">对局进行中已隐藏对手财务明细。</p></div>
@@ -701,13 +710,12 @@ function reportHTML(g, pid){
         <div class="sum-scroll">
           ${switchHTML}
           <div class="sec" data-masked-summary>
-            <div class="sec__title"><span>${p.icon} ${esc(p.name)} · 公开概览</span><span>${esc(p.job.name)}</span></div>
+            <div class="sec__title"><span>${p.icon} ${esc(p.name)} · 公开状态</span><span>${esc(p.job.name)}</span></div>
             <div class="rowlist">
-              <div class="rowlist__row"><span>现金</span><b>${money(p.cash)}</b></div>
-              <div class="rowlist__row"><span>账面净资产</span><b>${money(nw)}</b></div>
               <div class="rowlist__row"><span>当前状态</span><b>${p.out?'已出局':p.finished?'已完成人生':p.inFT?'财务自由圈':'老鼠赛跑'}</b></div>
+              <div class="rowlist__row"><span>财务明细</span><b>已隐藏</b></div>
             </div>
-            <p class="hint" style="margin-top:10px">已关闭「显示对手财务明细」，对局进行中无法查看对手的私有收支科目、资产项目、借款与决策明细。切换到当前玩家、开启显示或本局结束后可查看完整复盘。</p>
+            <p class="hint" style="margin-top:10px">已关闭「显示对手财务明细」，对局进行中无法查看对手的余额、私有收支科目、资产项目、借款与决策明细。切换到当前玩家、开启显示或本局结束后可查看完整复盘。</p>
           </div>
         </div>
       </div>
@@ -724,7 +732,7 @@ function reportHTML(g, pid){
   const advice = adviceOf(g, p, m, sc);
   const plan = planOf(g, p, m);
 
-  const ranked = g.players.slice().sort((a, b)=> E.netWorth(b) - E.netWorth(a));
+  const ranked = E.rankPlayers ? E.rankPlayers(g) : g.players.slice().sort((a, b)=> E.netWorth(b) - E.netWorth(a));
   const rank = ranked.findIndex(x=>x.id === p.id) + 1;
   const toneColor = TONE[out.tone] || 'var(--accent)';
   const gradeColor = sc.total >= 72 ? 'var(--green)' : sc.total >= 45 ? 'var(--orange)' : 'var(--red)';

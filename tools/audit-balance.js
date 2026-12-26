@@ -80,7 +80,7 @@ function run(c,sample,rule,policy){
     return target.cash>=amount;
   }
   function market(P,card,execute=true,applied=false){
-    if(!applied){
+    if(!applied || !E.isMarketImpactApplied(g,P,card)){
       seen[card.id]=(seen[card.id]||0)+1;
       P.impact=A.marketImpact(g,card);
       if(E.hasPendingDebts(g))E.activatePendingDebt(g);
@@ -205,15 +205,25 @@ function summarizeLowIncome202(rows){
     const invTurns=sub.filter(x=>x.firstInvestTurn!=null).map(x=>x.firstInvestTurn);
     const defAges=sub.filter(x=>x.firstDeficitAge!=null).map(x=>x.firstDeficitAge);
     const defTurns=sub.filter(x=>x.firstDeficitTurn!=null).map(x=>x.firstDeficitTurn);
+    const investedCases=[];
     let deficitBeforeInvest=0,investBeforeDeficit=0,sameTurn=0,neither=0;
     for(const r of sub){
       const hi=r.firstInvestTurn!=null,hd=r.firstDeficitTurn!=null;
-      if(!hi&&!hd)neither++;
-      else if(hd&&!hi)deficitBeforeInvest++;
-      else if(hi&&!hd)investBeforeDeficit++;
-      else if(r.firstDeficitTurn<r.firstInvestTurn)deficitBeforeInvest++;
-      else if(r.firstInvestTurn<r.firstDeficitTurn)investBeforeDeficit++;
-      else sameTurn++;
+      let order='neither';
+      if(!hi&&!hd){neither++;order='neither';}
+      else if(hd&&!hi){deficitBeforeInvest++;order='deficitOnly';}
+      else if(hi&&!hd){investBeforeDeficit++;order='investOnly';}
+      else if(r.firstDeficitTurn<r.firstInvestTurn){deficitBeforeInvest++;order='deficitBeforeInvest';}
+      else if(r.firstInvestTurn<r.firstDeficitTurn){investBeforeDeficit++;order='investBeforeDeficit';}
+      else {sameTurn++;order='sameTurn';}
+      if(hi){
+        investedCases.push({
+          rule:r.rule,policy:r.policy,career:r.career,seed:r.seed,
+          firstInvestAge:r.firstInvestAge,firstInvestTurn:r.firstInvestTurn,
+          firstDeficitAge:r.firstDeficitAge,firstDeficitTurn:r.firstDeficitTurn,
+          order
+        });
+      }
     }
     return {
       career,games:sub.length,
@@ -224,7 +234,8 @@ function summarizeLowIncome202(rows){
       firstInvestAge:statsOf(invAges),firstInvestTurn:statsOf(invTurns),
       deficitGames:defAges.length,neverDeficit:sub.length-defAges.length,
       firstDeficitAge:statsOf(defAges),firstDeficitTurn:statsOf(defTurns),
-      orderCounts:{deficitBeforeInvest,investBeforeDeficit,sameTurn,neither}
+      orderCounts:{deficitBeforeInvest,investBeforeDeficit,sameTurn,neither},
+      investedCases
     };
   });
 }

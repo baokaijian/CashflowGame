@@ -383,9 +383,9 @@ sec('④ 长局回归（单人与多人）');
             if (r && r.ok) d = r.card;
           }
           if (d && p.cash > 8000 && p.energy > 40 && rnd() < 0.7) A.buyDeal(g, d, d.min || 1);
-          if (P.market && P.market.kind === 'disaster') {
-            if (!P.impact) P.impact = A.marketImpact(g, P.market);
-            while (!A.canCompleteMarket(g, P).ok) {
+          if (P.market) {
+            if (!E.isMarketImpactApplied(g, P, P.market)) P.impact = A.marketImpact(g, P.market);
+            while (P.market.kind === 'disaster' && !A.canCompleteMarket(g, P).ok) {
               const opts = A.marketOptions(g, P.market, P.impact);
               if (!opts.length) break;
               A.marketSell(g, opts[0]);
@@ -394,9 +394,9 @@ sec('④ 长局回归（单人与多人）');
           E.clearPending(g); break;
         }
         case 'market': {
-          if (P.card && P.card.kind === 'disaster') {
-            if (!P.impact) P.impact = A.marketImpact(g, P.card);
-            while (!A.canCompleteMarket(g, P).ok) {
+          if (P.card) {
+            if (!E.isMarketImpactApplied(g, P, P.card)) P.impact = A.marketImpact(g, P.card);
+            while (P.card.kind === 'disaster' && !A.canCompleteMarket(g, P).ok) {
               const opts = A.marketOptions(g, P.card, P.impact);
               if (!opts.length) break;
               A.marketSell(g, opts[0]);
