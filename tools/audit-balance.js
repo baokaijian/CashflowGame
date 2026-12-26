@@ -161,7 +161,7 @@ function run(c,sample,rule,policy){
         case 'dream':if(!p.dreamOwned&&P.dream.id===p.dreamIdx)A.buyDream(g);break;
         case 'ftEvent':
           if(p.cash<P.amount)markDeficit();
-          if(!fund(P.amount)||!A.ftEvent(g,P.key,P.amount,P.pendingId).ok)E.declareBankruptcy(g,p);
+          if(!fund(P.amount)||!A.ftEvent(g,P.key,P.amount,{pendingId:P.pendingId,sessionToken:E.sessionToken(g)}).ok)E.declareBankruptcy(g,p);
           break;
       }
       if(!E.hasPendingDebts(g))E.clearPending(g);

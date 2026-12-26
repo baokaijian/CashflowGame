@@ -306,10 +306,11 @@ test('[C] 机会转让失败零痕迹(不增dealsSold/日志/里程碑、不留g
   assert.equal(p0.stats.dealsSoldTotal, 0);
   assert.equal(p1.assets.realEstate.length, 0);
 
-  // 3) 存档恢复两次后仍准确，乙 ¥500,000 重试成功一次 -> 甲 ¥11,000、乙 ¥112,000、dealsSold=1 / ¥1,000
+  // 3) 存档恢复两次后仍准确：旧卡引用被拒，使用当前待办卡片重试成功一次 -> 甲 ¥11,000、乙 ¥112,000、dealsSold=1 / ¥1,000
   const gRestored = saveAndRestoreTwice(S, g, true);
   const rp0 = gRestored.players[0], rp1 = gRestored.players[1];
-  const rOk = A.sellOpportunity(gRestored, cf1, 1, 1000);
+  assert.equal(A.sellOpportunity(gRestored, cf1, 1, 1000).ok, false, '恢复前旧卡对象不能直接用于恢复后的转让');
+  const rOk = A.sellOpportunity(gRestored, gRestored.pending.deal, 1, 1000);
   assert.equal(rOk.ok, true, rOk.msg);
   assert.equal(rp0.cash, 11000);
   assert.equal(rp1.cash, 500000 - 1000 - cf1.dp); // 112,000

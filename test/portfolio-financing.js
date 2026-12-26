@@ -45,7 +45,7 @@ test('真实发薪只入账一份净结余；破产处置也只偿还一份项�
 });
 test('未还款旧档迁移只消除重复计债，不改变现金和首年结余',()=>{
   const {g,p,r}=legacy(),cash=p.cash,cf=E.finance(p).cashflow,net=E.netWorth(p),history=clone(g.assetMarket.properties[r.propertyId].history);
-  g.pending={type:'deficit',amount:1234};const pending=clone(g.pending);
+  E.setPending(g,{type:'deficit',amount:1234});const pending=clone(g.pending);
   E.migrateTime(g);assert.equal(p.liabs.other,0);assert.equal(r.projectDebt,120000);assert.equal(r.cf,216);
   assert.equal(E.finance(p).cashflow,cf);assert.equal(p.cash,cash);assert.equal(E.netWorth(p),net+120000);
   assert.deepEqual(clone(g.pending),pending);assert.deepEqual(clone(g.assetMarket.properties[r.propertyId].history),history);

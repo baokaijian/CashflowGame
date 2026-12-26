@@ -70,6 +70,7 @@ function validate(data){
   requireValue(typeof data.rolled==='boolean'&&typeof g.over==='boolean','行动状态无效');
   requireValue(g.winner==null||integer(g.winner,0,g.players.length-1),'获胜玩家无效');
   if(g.tiedWinners!=null) requireValue(Array.isArray(g.tiedWinners)&&g.tiedWinners.every(v=>integer(v,0,g.players.length-1)),'并列获胜列表无效');
+  if(g.ftLegacyUsed!=null) requireValue(obj(g.ftLegacyUsed)&&Object.values(g.ftLegacyUsed).every(v=>integer(v,0,1000000)),'自由圈事件兼容记录无效');
   requireValue(Array.isArray(g.log)&&Array.isArray(g.lastDice)&&Array.isArray(g.lastPath),'对局记录无效');
   g.log.forEach(x=>{
     requireValue(obj(x)&&typeof x.text==='string','日志记录无效');
@@ -181,18 +182,25 @@ function validate(data){
       Array.isArray(r.archive.tracks)&&r.archive.tracks.length<=1000&&r.archive.tracks.every(x=>obj(x)&&integer(x.player,0,g.players.length-1)),'补充历史档案无效');
   }
 }
-function stripTransientPending(node, depth){
-  if(!node || typeof node !== 'object' || depth > 8) return;
+function stripTransientFields(node, depth){
+  if(!node || typeof node !== 'object' || depth > 16) return;
+  if(Array.isArray(node)){
+    node.forEach(item=>stripTransientFields(item, depth + 1));
+    return;
+  }
   delete node._handoverConfirmed;
   delete node._handoverViewer;
-  if(node.returnPending) stripTransientPending(node.returnPending, depth + 1);
-  if(node.returnOpportunity) stripTransientPending(node.returnOpportunity, depth + 1);
+  delete node.sessionToken;
+  Object.keys(node).forEach(k=>{
+    const v = node[k];
+    if(v && typeof v === 'object') stripTransientFields(v, depth + 1);
+  });
 }
 function prepare(text){
   requireValue(typeof text==='string'&&text.length<=MAX_CHARS,'存档文件过大');
   let data;try{data=JSON.parse(text);}catch(e){throw new Error('存档不是有效的 JSON 文件');}
   cleanTree(data);validate(data);
-  stripTransientPending(data.g.pending, 0);
+  stripTransientFields(data.g.pending, 0);
   if(E.rotateSessionToken) E.rotateSessionToken(data.g);
   const priorRepairs=data.g.recovery?data.g.recovery.entries.length:0;
   E.restoreRandom(data.g);E.migrateTime(data.g);
@@ -211,13 +219,13 @@ function encode(g,view,local){
   requireValue(!!g,'当前没有对局可备份');
   const data={format:'cashflow-save',v:VERSION,at:Date.now(),rolled:!!view.rolled,pendingDice:view.pendingDice||null,g};
   const text=JSON.stringify(data,(k,v)=>{
-    if(k==='_handoverConfirmed'||k==='_handoverViewer') return undefined;
+    if(k==='_handoverConfirmed'||k==='_handoverViewer'||k==='sessionToken') return undefined;
     if(typeof v==='number')requireValue(finite(v),'当前对局包含无效数值，未覆盖上次存档');
     return typeof v==='function'?undefined:v;
   });
   requireValue(text.length<=MAX_CHARS,'对局已超过支持的存档大小上限');
   const copy=JSON.parse(text);if(local)copy.g.log=copy.g.log.slice(0,80);
-  stripTransientPending(copy.g.pending, 0);
+  stripTransientFields(copy.g.pending, 0);
   cleanTree(copy);validate(copy);return JSON.stringify(copy);
 }
 /* 历史核对：只在副本上预览；财务修正与真实交易分开，不重放现金或发薪。 */

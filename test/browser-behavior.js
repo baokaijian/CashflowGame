@@ -1730,6 +1730,156 @@ window.addEventListener('load', function(){
     OUT.push('ROUND4_ALL_GROUPS_COMPLETE');
   });
 
+  step('BH 五轮A：真实旧合购实体纠错与三人 ¥187k/¥100k/¥100k 估值守恒',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BH. 五轮A 旧合购纠错与三人尾差 ===');
+    var E=window.Engine,A=window.Act,S=window.SaveState;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:3,seed:42,names:['甲','乙','丙'],showAll:true});
+    var g=window.Game.g,cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    var m29=window.DECK_MARKET_202.find(function(x){return x.id==='m29';});
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});pl.cash=1000000;pl.energy=100;});
+    g.decks.cashflow.draw.push(cf1);
+    E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow']});
+    window.UiPending.showPending();q('[data-k="cashflow"]').click();
+    q('[data-jp="1"]').checked=true;q('[data-jp="1"]').dispatchEvent(new Event('change'));
+    q('[data-jp="2"]').checked=true;q('[data-jp="2"]').dispatchEvent(new Event('change'));
+    q('[data-jamt="1"]').value='100000';q('[data-jamt="1"]').dispatchEvent(new Event('input'));
+    q('[data-jamt="2"]').value='100000';q('[data-jamt="2"]').dispatchEvent(new Event('input'));
+    q('[data-buy]').click();
+    var hs=g.players.map(function(pl){return pl.assets.realEstate[0];});
+    var initValSum=hs.reduce(function(s,h){return s+E.propertyValue(g,h);},0);
+    E.setPending(g,{type:'market',card:m29,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();q('[data-ok]').click();
+    var postValSum=hs.reduce(function(s,h){return s+E.propertyValue(g,h);},0);
+    var postCfSum=hs.reduce(function(s,h){return s+h.cf;},0);
+    ok(initValSum===1290000&&postValSum===1083600&&postCfSum===598,'[R5-A] 三人合购 ¥187k/¥100k/¥100k 初始估值守恒 ¥1,290,000、M29 后估值 ¥1,083,600 且月净额 ¥598');
+    window.UI.closeModal();
+  });
+
+  step('BI 五轮C：CG3 同标的先投资后转让与先行情后转让六组全通过',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BI. 五轮C 同标的股票双顺序转让 ===');
+    var E=window.Engine,allOk=true;
+    var specs=[['m12',75],['m09',17],['m36',13]];
+    specs.forEach(function(sp){
+      [false,true].forEach(function(first){
+        window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:false});
+        var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+        g.players.forEach(function(pl){pl.cash=100000;pl.energy=100;pl.assets.stocks=[];pl.shorts=[];});
+        g.decks.capgain.draw.push(window.DECK_CAPGAIN.find(function(x){return x.id==='cg3';}));
+        var P=E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow'],market:window.DECK_MARKET_202.find(function(x){return x.id===sp[0];})});
+        window.UiPending.showPending();
+        if(first){q('[data-market]').click();q('[data-ok]').click();}
+        q('[data-k="capgain"]').click();
+        var prevTxt=q('#needCost').textContent;
+        q('[data-sellto="1"]').click();
+        var st=p1.assets.stocks[0];
+        if(prevTxt!==E.money(sp[1]*100)||p0.cash!==101000||p1.cash!==99000-sp[1]*100||!st||st.symbol!=='300999'||st.cost!==sp[1]||st.shares!==100||P.flow.decision!=='transferred') allOk=false;
+        if(!first&&q('#modal [data-ok]')) q('#modal [data-ok]').click();
+      });
+    });
+    ok(allOk,'[R5-C] CG3 × M12/M09/M36 先投资后转让与先行情后转让全部 6 组在界面点击成功成交且报价/持仓/余额精确一致');
+    window.UI.Setup.showAll=true;window.UI.closeModal();
+  });
+
+  step('BJ 五轮D：合购请求跨恢复与重抽同卡拒旧且当次新卡可成交',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BJ. 五轮D 合购跨恢复与同卡新机会身份绑定 ===');
+    var E=window.Engine,A=window.Act,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});pl.cash=1000000;pl.energy=100;});
+    g.decks.cashflow.draw.push(cf1);
+    E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow'],market:window.DECK_MARKET_202.find(function(x){return x.id==='m36';})});
+    window.UiPending.showPending();q('[data-k="cashflow"]').click();
+    var oldDeal=g.pending.deal,oldBuyBtn=q('[data-buy]'),oldBuyFn=oldBuyBtn.onclick;
+    U.saveState();U.tryRestore();
+    var gR=window.Game.g;
+    oldBuyFn();
+    var rejectedOldDeal=!A.buyDealJoint(gR,oldDeal,[{id:1,amt:100000}]).ok;
+    q('[data-jp="1"]').checked=true;q('[data-jp="1"]').dispatchEvent(new Event('change'));
+    q('[data-jamt="1"]').value='100000';q('[data-jamt="1"]').dispatchEvent(new Event('input'));
+    q('[data-buy]').click();
+    ok(rejectedOldDeal&&gR.players[0].cash===713000&&gR.players[1].cash===900000,'[R5-D] 恢复后旧合购按钮与旧卡对象均拒绝，当前界面按钮合法合购成功一次（¥713,000 / ¥900,000）');
+    if(q('#modal [data-ok]')) q('#modal [data-ok]').click();
+    window.UI.closeModal();
+  });
+
+  step('BK 五轮E：缺 pendingId 旧档自由圈税务事件恢复后可点击接受结果',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BK. 五轮E 缺号旧档税务事件恢复与续局防重放 ===');
+    var E=window.Engine,U=window.UiGame,S=window.SaveState;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'solo',seed:42,names:['甲']});
+    var g=window.Game.g,p=g.players[0];p.inFT=true;p.cash=20000;
+    E.resolveSpace(g,p,{space:{t:'taxaudit'},deficit:0});
+    var rawObj=JSON.parse(S.encode(g,{rolled:true,pendingDice:null},true));
+    delete rawObj.g.pending.pendingId;
+    localStorage.setItem(S.KEY,JSON.stringify(rawObj));
+    window.UI.closeModal();U.tryRestore();
+    var gR=window.Game.g,hasId=!!(gR.pending&&gR.pending.pendingId);
+    var okBtn=q('#modal [data-ok]'),oldFn=okBtn.onclick;
+    okBtn.click();
+    oldFn();
+    ok(hasId&&gR.players[0].cash===10000&&!gR.pending&&gR.players[0].stats.forcedCount===1,'[R5-E] 缺 pendingId 旧档恢复自动补齐编号，点击接受结果扣款 ¥10,000 清空待办且重放不二次扣款');
+    window.UI.closeModal();
+  });
+
+  step('BL 五轮F：残缺空 impact 旧行情恢复后预览零写入且可正常结算',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BL. 五轮F 旧行情空 impact 只读预览 ===');
+    var E=window.Engine,A=window.Act,S=window.SaveState;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,m36=window.DECK_MARKET_202.find(function(x){return x.id==='m36';});
+    g.players[0].cash=1000000;g.players[0].assets.business=[{nm:'旧档企业',cost:258000,cf:2150}];
+    E.setPending(g,{type:'market',card:m36,impact:{}});
+    var gR=S.prepare(S.encode(g,{rolled:true,pendingDice:null},true)).g;
+    var snapBefore=JSON.stringify(gR),nextBefore=E.assetMarket(gR).next;
+    var pre=A.marketOptions(gR,m36);
+    var pureOk=(JSON.stringify(gR)===snapBefore&&E.assetMarket(gR).next===nextBefore&&pre.length===1&&!A.marketSell(gR,pre[0]).ok);
+    window.Game.g=gR;window.UiPending.showPending();
+    q('#modal [data-sell]').click();
+    ok(pureOk&&gR.players[0].cash===1567600,'[R5-F] 残缺 impact 旧档恢复后预览逐字节零写入，进入界面正式应用后点击卖出实收 ¥567,600');
+    q('#modal [data-ok]').click();window.UI.closeModal();
+  });
+
+  step('BM 五轮G：M27 融资变更旧按钮拒扣且刷新重报成交 + 存档不泄漏 sessionToken',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BM. 五轮G 融资变更旧报价失效与存档无许可泄漏 ===');
+    var E=window.Engine,A=window.Act,S=window.SaveState;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p=g.players[0],cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';}),m27=window.DECK_MARKET_202.find(function(x){return x.id==='m27';});
+    p.cash=1000000;p.energy=100;p.assets.realEstate=[];
+    g.decks.cashflow.draw.push(cf1);
+    E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow']});
+    var d=A.chooseDeck(g,'cashflow');A.buyDeal(g,d.card);E.clearPending(g);
+    E.setPending(g,{type:'market',card:m27,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    var raw=S.encode(g,{rolled:true,pendingDice:null},true);
+    var noLeak=(raw.indexOf('"sessionToken"')<0&&raw.indexOf(E.sessionToken(g))<0);
+    var cashBefore=p.cash;
+    p.assets.realEstate[0].projectDebt=913000;
+    q('#modal [data-sell]').click();
+    var rejectedOld=(p.cash===cashBefore&&p.assets.realEstate.length===1&&q('#modal').textContent.indexOf('¥1,022,000')>=0);
+    q('#modal [data-sell]').click();
+    ok(noLeak&&rejectedOld&&p.cash===cashBefore+1022000&&p.assets.realEstate.length===0,'[R5-G] 存档零 sessionToken 泄漏；M27 融资变为 ¥913,000 后旧按钮拒扣并刷新展示 ¥1,022,000，重新点击成交一次');
+    q('#modal [data-ok]').click();window.UI.closeModal();
+  });
+
+  step('BN 五轮I：真实 69→70 破产后战绩/复盘/导出均列胜者乙第 1 且甲标已出局',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BN. 五轮I 破产者与胜者统一排名 ===');
+    var E=window.Engine,A=window.Act,U=window.UiGame,Su=window.UiSummary;
+    window.UI.closeModal();window.startGame({rule:'101',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,a=g.players[0],b=g.players[1];
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});E.LOAN_KEYS.forEach(function(k){pl.liabs[k]=0;});E.ensureLoans(pl);});
+    b.cash=0;b.liabs.home=500000;E.ensureLoans(b);b.age=70;b.settledYears=50;b.finished=true;E.recordFinalRank(g,b,'age-settlement');
+    a.age=69;a.settledAge=69;a.settledYears=49;a.joblessNeed=3;a.joblessProgress=0;E.refreshLife(g,a);a.cash=100;
+    a.pos=(window.RAT_RACE.findIndex(function(s){return s.t==='paycheck';})-1+window.RAT_RACE.length)%window.RAT_RACE.length;
+    var ld=E.movePlayer(g,a,1);E.resolveSpace(g,a,ld);
+    A.declareBankruptcy(g,a);
+    U.winnerModal();
+    var wTxt=q('#modal').textContent;
+    var rows=qs('#modal [data-score-player]');
+    var firstPid=rows.length?+rows[0].dataset.scorePlayer:-1;
+    var js=JSON.parse(Su.exportJSON(g)),md=Su.exportMarkdown(g);
+    ok(g.winner===1&&firstPid===1&&wTxt.indexOf('第 null 名')<0&&wTxt.indexOf('已出局')>=0&&js.players[1].rank.position===1&&js.players[0].rank.position===null&&md.indexOf('第 null 名')<0,'[R5-I] 69→70 破产后战绩首行展示胜者乙第 1 名、甲标已出局且 JSON/Markdown 均无第 null 名');
+    window.UI.closeModal();
+    OUT.push('ROUND5_ALL_GROUPS_COMPLETE');
+  });
+
   /* ---------------- 状态机驱动 ---------------- */
   var timer = setInterval(function(){
     if(i >= STEPS.length){

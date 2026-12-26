@@ -1809,15 +1809,16 @@ function winnerModalMulti(g){
         <div class="rowlist__row rowlist__row--head"><span>玩家 · 账本</span><span>现金 / 账面净资产</span></div>
         ${rankedList.map(x=>{
           const r = E.playerResultSummary(g, x);
-          const pos = E.rankPosition ? E.rankPosition(g, x, g.players) : (rankedList.findIndex(y=>y.id===x.id)+1);
-          const isWinPlayer = isTie ? g.tiedWinners.includes(x.id) : (p && x.id===p.id);
-          const hasDiffRank = g.mode === 'age' && r.finalRankNetWorth != null && r.finalRankNetWorth !== r.netWorth;
-          return `<div class="rowlist__row" data-score-player="${x.id}" data-rank-pos="${pos}">
-            <span>第 ${pos} 名 · ${x.icon} <b>${esc(x.name)}</b>${isWinPlayer?' 🏆':''}${x.out?'（出局）':''} · ${r.inFT?'自由圈':'内圈'}
+          const pos = E.rankPosition ? E.rankPosition(g, x, g.players) : (x.out ? null : rankedList.findIndex(y=>y.id===x.id)+1);
+          const isWinPlayer = !x.out && (isTie ? g.tiedWinners.includes(x.id) : (p && x.id===p.id));
+          const hasDiffRank = !x.out && g.mode === 'age' && r.finalRankNetWorth != null && r.finalRankNetWorth !== r.netWorth;
+          const rankLabel = pos != null ? `第 ${pos} 名` : `已出局（${esc(x.outReason || '破产')}）`;
+          return `<div class="rowlist__row" data-score-player="${x.id}" ${pos != null ? `data-rank-pos="${pos}"` : 'data-rank-out="1"'}>
+            <span>${rankLabel} · ${x.icon} <b>${esc(x.name)}</b>${isWinPlayer?' 🏆':''} · ${r.inFT?'自由圈':'内圈'}
               <br><span class="muted" data-score-settled>最近年度实结：${esc(r.lastSettledLabel)}</span>
               <br><span class="muted" data-score-flows>当前月净额 ${money(r.monthly)}/月 · 未来年度预计 ${money(r.expectedAnnual)}/年</span>
             </span>
-            <span><b>${money(r.cash)}</b><br><span class="muted">${hasDiffRank ? `终龄排名净资产 ${money(r.finalRankNetWorth)} · 当前账面 ${money(r.netWorth)}` : `净资产 ${money(r.netWorth)}`}</span></span>
+            <span><b>${money(r.cash)}</b><br><span class="muted">${hasDiffRank ? `终龄排名净资产 ${money(r.finalRankNetWorth)} · 当前账面 ${money(r.netWorth)}` : `账面净资产 ${money(r.netWorth)}`}</span></span>
           </div>`;
         }).join('')}
       </div>

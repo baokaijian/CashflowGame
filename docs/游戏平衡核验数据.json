@@ -14037,8 +14037,8 @@
   ],
   "verification": {
     "date": "2026-12-26",
-    "parentCommit": "e18ebee",
-    "sourceId": "round4-worktree",
+    "parentCommit": "17c0708",
+    "sourceId": "round5-worktree",
     "endAge": 70,
     "command": "node tools/audit-balance.js --out /tmp/cashflow-balance.json",
     "fileSha256": {
@@ -14046,9 +14046,9 @@
       "js/data-board.js": "0a0cb46368e5411c05a74b9e287409dcbf23c09187c8def59b76004177456b65",
       "js/data-cards-101.js": "732a4c7d80083418ccc09bf7a23143ee8a094a9a71d005a5298f30676d9e9988",
       "js/data-cards-202.js": "bf654c1d2fc334573aa89d7ba1dfb47966e79a654cbf3ec714ec77a1c4009fa1",
-      "js/engine.js": "e02682f726217c3f8f3d0134e108144d4a76236cdd0cc37dc2d203294c96a636",
-      "js/engine-actions.js": "30e15c8d4311e56080bea17be62c160e32325e012059b03f5f9dd7967bb2bf14",
-      "tools/audit-balance.js": "f6e1f063aad98d16f913d72aebc983e7a2893094364e9c066a02ce7898a3d845"
+      "js/engine.js": "b5b53fc1ab79990a98706a6614d6a358ca709376b206dd47500d07a7477bd011",
+      "js/engine-actions.js": "e03d88787df58a88c11b9d1b09e49cdad19363d363d1ffdd594b395bae63fb3d",
+      "tools/audit-balance.js": "c291af7639a80a1cfb4124148f888c9584af77aa7354d36704ab345f0c8bad7a"
     }
   }
 }

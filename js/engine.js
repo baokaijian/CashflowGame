@@ -1011,7 +1011,7 @@ function registerProperty(g, p, item, propertyId, wholeSpec){
   return prop;
 }
 function propertyValue(g, item){
-  const prop=g.assetMarket && g.assetMarket.properties[item.propertyId];
+  const prop=g && g.assetMarket && g.assetMarket.properties[item.propertyId];
   const latest=quoteOf(g,'realEstate',item);
   const quote=latest && (!prop || latest.revision>prop.referenceRevision) ? latest : null;
   if(prop && prop.legacyIncomplete && !quote){
@@ -1020,7 +1020,26 @@ function propertyValue(g, item){
   // 同类型行情更新参考估值；实际成交报价另行锁定，刷新面板不会改价。
   const price=quote ? quote.price : (prop && prop.referencePrice!=null) ? prop.referencePrice : assetBookOf('realEstate',item)/Math.max(holdingShare(item),1e-9);
   const base=quote ? quote.index : prop ? prop.referenceIndex : 1;
-  return Math.max(0,Math.round(price * marketIndex(g,'realEstate') / Math.max(base,0.01) * holdingShare(item)));
+  const wholeVal=Math.max(0, Math.round(price * marketIndex(g,'realEstate') / Math.max(base,0.01)));
+  if(g && item && item.propertyId && Array.isArray(g.players)){
+    const same=[];
+    for(let i=0;i<g.players.length;i++){
+      const pl=g.players[i];
+      if(!pl || !pl.assets || !Array.isArray(pl.assets.realEstate)) continue;
+      for(let j=0;j<pl.assets.realEstate.length;j++){
+        const r=pl.assets.realEstate[j];
+        if(r && r.propertyId===item.propertyId) same.push(r);
+      }
+    }
+    const idx=same.indexOf(item);
+    if(same.length>1 && idx>=0){
+      const shares=same.map(r=>holdingShare(r));
+      const shareSum=shares.reduce((s,v)=>s+v,0);
+      const activeTotal=Math.round(wholeVal * Math.min(1, shareSum));
+      return splitInt(activeTotal, shares)[idx];
+    }
+  }
+  return Math.max(0, Math.round(wholeVal * holdingShare(item)));
 }
 function propertySettlement(g,item,wholePrice){
   if(!Number.isFinite(wholePrice)||wholePrice<0) return null;
@@ -1168,6 +1187,43 @@ function migrateAssets(g){
   Object.values(assetMarket(g).properties).forEach(prop=>{
     prop.capital=capitalProperty(prop);if(prop.capital)prop.rent=0;
   });
+  repairLegacyJointProperties(g);
+  return g;
+}
+/* 旧版共有房产在首个小份额登记时曾按取整小份额反推整套价与毛租金。
+   仅当同实体存在完整 100% 产权证据且未被后续真实买卖/挂牌覆盖时，一次性校正实体整套快照，不追溯历史现金或已发生行情。 */
+function repairLegacyJointProperties(g){
+  const m = g && g.assetMarket;
+  if(!m || !m.properties) return g;
+  const listings = Array.isArray(m.listings) ? m.listings : [];
+  Object.values(m.properties).forEach(prop=>{
+    if(!prop || prop.destroyed || prop.capital || prop.wholeCost != null) return;
+    if(listings.some(l=>l && l.propertyId === prop.id)) return;
+    const hist = Array.isArray(prop.history) ? prop.history : [];
+    if(hist.some(h=>h && !['买入','存档登记'].includes(h.type))) return;
+    const holders = [];
+    (g.players || []).forEach(pl=>{
+      if(!pl || !pl.assets || !Array.isArray(pl.assets.realEstate)) return;
+      pl.assets.realEstate.forEach(r=>{ if(r && r.propertyId === prop.id) holders.push(r); });
+    });
+    if(holders.length < 2) return;
+    const shareSum = holders.reduce((s, r)=>s + holdingShare(r), 0);
+    if(Math.abs(shareSum - 1) >= 1e-6) return;
+    const sumCost = Math.round(holders.reduce((s, r)=>s + assetBookOf('realEstate', r), 0));
+    const sumDp = Math.round(holders.reduce((s, r)=>s + numOr(r.dp), 0));
+    const sumRent = Math.max(0, Math.round(holders.reduce((s, r)=>s + numOrDef(r.rent, numOr(r.cf) + projectDebt(r) * numOrDef(r.financingRate, 0.0041)), 0)));
+    if(sumCost <= 0) return;
+    if(prop.referencePrice !== sumCost || prop.rent !== sumRent){
+      prop.referencePrice = sumCost;
+      prop.rent = sumRent;
+      prop.legacyJointRepaired = true;
+    }
+    prop.wholeCost = sumCost;
+    prop.wholeDp = sumDp;
+    prop.downRate = Math.max(0, Math.min(1, sumDp / sumCost));
+    prop.legacyIncomplete = false;
+    prop.inferredFromPartial = false;
+  });
   return g;
 }
 function priceDeal(g,card){
@@ -1175,7 +1231,14 @@ function priceDeal(g,card){
   const kind=card.kind==='stock'?'stocks':card.kind==='collectible'&&card.unit?'collectibles':null;
   const q=kind && quoteOf(g,kind,card);
   if(!q) return card;
-  return Object.assign({},card,{price:q.price,note:`当前统一报价 ${money(q.price)}/单位，可买 ${card.min}—${card.max} 单位。买卖与估值使用同一行情价格。`});
+  const priced = Object.assign({},card,{price:q.price,note:`当前统一报价 ${money(q.price)}/单位，可买 ${card.min}—${card.max} 单位。买卖与估值使用同一行情价格。`});
+  const b = dealBindings.get(card);
+  if(b){
+    dealBindings.set(priced, b);
+  } else if(g && g.pending && g.pending.deal === card){
+    bindDeal(g, g.pending, priced);
+  }
+  return priced;
 }
 
 /* 账面成本（取得时的金额，不随市价变动；界面上用来对照估值涨跌） */
@@ -1674,6 +1737,8 @@ function newPlayer(i, name, job, color, icon){
 /* ------------------------------ 开局 ------------------------------ */
 let gameSeq = 0;
 const sessionTokens = new WeakMap();
+const pendingSessions = new WeakMap();
+const dealBindings = new WeakMap();
 function randomEntropy(){
   try{
     if(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'){
@@ -1701,6 +1766,23 @@ function rotateSessionToken(g){
   const tok = makeGameId('st');
   sessionTokens.set(g, tok);
   return tok;
+}
+function isPendingFromCurrentSession(g, P){
+  if(!g || !P || typeof P !== 'object') return false;
+  return pendingSessions.get(P) === sessionToken(g);
+}
+function bindDeal(g, P, card){
+  if(!g || !P || !card || typeof card !== 'object') return card;
+  dealBindings.set(card, { game:g, pendingId:P.pendingId || null, sessionToken:sessionToken(g), pid:P.p });
+  return card;
+}
+function dealMatchesPending(g, P, card){
+  if(!g || !P || !card || typeof card !== 'object' || !P.deal) return false;
+  const b = dealBindings.get(card);
+  if(b){
+    return b.game === g && b.pendingId === P.pendingId && b.sessionToken === sessionToken(g) && b.pid === P.p;
+  }
+  return card === P.deal;
 }
 function isWeakGameId(id){
   return !id || typeof id !== 'string' || /^(g_\d+_\d+|legacy_\d+_\d+|legacy)$/.test(id);
@@ -1885,19 +1967,25 @@ function rankNetWorth(g, p){
 function rankPlayers(g, players){
   const list = (players || (g && g.players) || []).slice();
   return list.sort((a, b)=>{
+    const aOut = !!(a && a.out), bOut = !!(b && b.out);
+    if(aOut !== bOut) return aOut ? 1 : -1;
     const d = rankNetWorth(g, b) - rankNetWorth(g, a);
     if(d !== 0) return d;
     return a.id - b.id;
   });
 }
 function rankPosition(g, p, players){
-  const list = players || (g && g.players) || [];
+  if(!p || p.out) return null;
+  const list = (players || (g && g.players) || []).filter(x=>x && !x.out);
   const val = rankNetWorth(g, p);
   let higher = 0;
   for(const x of list){
     if(rankNetWorth(g, x) > val) higher++;
   }
   return higher + 1;
+}
+function eligibleRankCount(g, players){
+  return (players || (g && g.players) || []).filter(x=>x && !x.out).length;
 }
 function migrateFinalRank(g){
   if(!g || g.mode !== 'age' || !Array.isArray(g.players)) return g;
@@ -1927,6 +2015,28 @@ function migrateFinalRank(g){
   });
   return g;
 }
+function migratePendingIds(g){
+  if(!g || !g.pending) return g;
+  const seen = new Set();
+  const walk = (node, depth)=>{
+    if(!node || typeof node !== 'object' || depth > 8) return;
+    if(typeof node.pendingId !== 'string' || !node.pendingId.trim() || seen.has(node.pendingId)){
+      const m = assetMarket(g);
+      let nid;
+      do{ nid = `p_${numOr(g.turnNo)}_${++m.next}`; }while(seen.has(nid));
+      node.pendingId = nid;
+    }
+    seen.add(node.pendingId);
+    if(node.deal && typeof node.deal === 'object') bindDeal(g, node, node.deal);
+    if(node.flow && node.flow.cards && typeof node.flow.cards === 'object'){
+      Object.values(node.flow.cards).forEach(c=>{ if(c && typeof c === 'object') bindDeal(g, node, c); });
+    }
+    if(node.returnPending) walk(node.returnPending, depth + 1);
+    if(node.returnOpportunity) walk(node.returnOpportunity, depth + 1);
+  };
+  walk(g.pending, 0);
+  return g;
+}
 function migratePendingMarketNode(g, P){
   if(!P || typeof P !== 'object') return;
   const card = P.type === 'market' ? P.card : (P.type === 'opportunity202' ? P.market : null);
@@ -1944,8 +2054,10 @@ function migrateTime(g){
     migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
     expireOptions(g);
     migrateFinalRank(g);
+    migrateNegativeCash(g);
+    migratePendingIds(g);
     migratePendingMarketNode(g, g.pending);
-    return migrateNegativeCash(g);
+    return g;
   }
   const legacyAge = g.startAge + Math.max(0, numOr(g.round) - 1);
   g.players.forEach(p=>{
@@ -1965,8 +2077,10 @@ function migrateTime(g){
   migrateAgeLimit(migrateTrack(migrateFTIncome(migrateFamily(migrateAssets(g)))));
   expireOptions(g);
   migrateFinalRank(g);
+  migrateNegativeCash(g);
+  migratePendingIds(g);
   migratePendingMarketNode(g, g.pending);
-  return migrateNegativeCash(g);
+  return g;
 }
 /* 只延长尚未结束的原 65 岁对局；历史结果、现金、已锁定缺口不重算。 */
 function migrateAgeLimit(g){
@@ -2540,6 +2654,7 @@ function activatePendingDebt(g){
   g.pending = {
     type: 'deficit',
     p: d.pid,
+    pendingId: `p_${numOr(g.turnNo)}_${assetMarket(g).next++}`,
     amount: d.amount,
     debtId: d.id,
     totalLoss: d.totalLoss,
@@ -2550,6 +2665,7 @@ function activatePendingDebt(g){
     ico: '📉',
     returnPending: prev
   };
+  pendingSessions.set(g.pending, sessionToken(g));
   return g.pending;
 }
 function sanitizePendingForOutPlayer(g, pending){
@@ -2817,6 +2933,7 @@ function setPending(g, obj){
   if(!g || !obj) return null;
   obj.p = g.cur;
   if(!obj.pendingId) obj.pendingId = `p_${g.turnNo}_${assetMarket(g).next++}`;
+  pendingSessions.set(obj, sessionToken(g));
   g.pending = obj;
   return g.pending;
 }
@@ -3276,7 +3393,7 @@ window.Engine = {
   log, optionActive, expireOptions, checkBankruptcy, settleNegativeCash, checkLastStanding, win, ftMonthlyIncome: ftMonthly,
   canonicalSymbol, symbolInfo, pendingDebts, hasPendingDebts, pendingDebtFor, queueCashDebt, activatePendingDebt, resolveCashDebt, migrateNegativeCash, actionBlockReason,
   isPaused, isLandRealEstate, matchDisasterAsset, disasterPlan, hasUnresolvedDisaster, isMarketImpactApplied, hasUnappliedMarket, sanitizePendingForOutPlayer,
-  makeGameId, sessionToken, rotateSessionToken, splitInt, recordFinalRank, rankNetWorth, rankPlayers, rankPosition,
+  makeGameId, sessionToken, rotateSessionToken, isPendingFromCurrentSession, bindDeal, dealMatchesPending, migratePendingIds, splitInt, recordFinalRank, rankNetWorth, rankPlayers, rankPosition, eligibleRankCount,
   RING_LEN, ASSET_KEYS, liquidatableValue, applyPortfolio, deckLeft,
   /* 现金不变式：现金永不为负 */
   SELL_RATE, BANK_RATE, assetLabel, payCash, sellableAssets, sellValue, liquidate, declareBankruptcy,

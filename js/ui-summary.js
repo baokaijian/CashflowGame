@@ -460,6 +460,7 @@ function metricsOf(g, p, m){
    全部数据来自 engine 全程采集的 stats / track / milestones，不额外臆测。 */
 function analyzeAll(g){
   const ranked = E.rankPlayers ? E.rankPlayers(g) : g.players.slice().sort((a, b)=> E.netWorth(b) - E.netWorth(a));
+  const eligibleOf = E.eligibleRankCount ? E.eligibleRankCount(g, g.players) : g.players.filter(x=>x && !x.out).length;
   return g.players.map(p=>{
     const m = collect(g, p);
     const sc = scoreOf(g, p, m);
@@ -468,7 +469,8 @@ function analyzeAll(g){
       out: outcomeOf(g, p),
       cls: classDetail(g, p, m),
       rankNetWorth: E.rankNetWorth ? E.rankNetWorth(g, p) : m.nw,
-      rank: E.rankPosition ? E.rankPosition(g, p, g.players) : (ranked.findIndex(x=> x.id === p.id) + 1)
+      rank: E.rankPosition ? E.rankPosition(g, p, g.players) : (p.out ? null : (ranked.findIndex(x=> x.id === p.id) + 1)),
+      rankOf: eligibleOf
     };
   });
 }
@@ -532,7 +534,7 @@ function exportMarkdown(g){
   L.push('');
 
   all.forEach((a, i)=>{
-    const { p, m, sc, out, cls, rank } = a;
+    const { p, m, sc, out, cls, rank, rankOf } = a;
     L.push('---');
     L.push('');
     L.push(`## ${i + 1}/${all.length} · ${p.name} · ${p.job.name}`);
@@ -553,7 +555,7 @@ function exportMarkdown(g){
     L.push('| 项目 | 内容 |');
     L.push('| --- | --- |');
     L.push(`| 结局 | ${out.ico} ${out.title}${p.outReason ? `（${p.outReason}）` : ''} |`);
-    L.push(`| 净资产排名 | 第 ${rank} / ${all.length} 名 |`);
+    L.push(`| 净资产排名 | ${rank != null ? `第 ${rank} / ${rankOf} 名` : `已出局（${p.outReason || '破产'}，不计入有效名次）`} |`);
     L.push(`| 综合评级 | ${sc.grade} · ${sc.gradeText}（${sc.total} / 100） |`);
     L.push(`| 社会等级 | **L${cls.lv} ${cls.level.name}** —— ${cls.level.real} |`);
     L.push(`| 结束时 | 第 ${m.rounds} 轮${E.isAgeMode(g) ? ` · ${m.age} 岁` : ''} |`);
@@ -633,7 +635,7 @@ function exportJSON(g){
   return JSON.stringify({
     meta,
     players: all.map(a=>{
-      const { p, m, sc, out, cls, rank } = a;
+      const { p, m, sc, out, cls, rank, rankOf } = a;
       if(maskedOpponent(g, p)){
         return {
           name: p.name,
@@ -648,7 +650,7 @@ function exportJSON(g){
         name: p.name,
         job: p.job.name,
         outcome: { key: out.key, title: out.title, desc: out.desc, reason: p.outReason || '' },
-        rank: { position: rank, of: all.length, rankNetWorth: a.rankNetWorth, finalRankNetWorth: p.finalRankNetWorth != null ? p.finalRankNetWorth : null, finalRankSource: p.finalRankSource || null },
+        rank: { position: rank, of: rankOf, eligible: !p.out, status: p.out ? (p.outReason || '已出局') : 'eligible', rankNetWorth: a.rankNetWorth, bookNetWorth: m.nw, finalRankNetWorth: p.finalRankNetWorth != null ? p.finalRankNetWorth : null, finalRankSource: p.finalRankSource || null },
         grade: { total: sc.total, grade: sc.grade, text: sc.gradeText, verdict: verdictOf(g, p, m, sc) },
         socialClass: {
           level: cls.lv,
@@ -740,7 +742,8 @@ function reportHTML(g, pid){
   const plan = planOf(g, p, m);
 
   const ranked = E.rankPlayers ? E.rankPlayers(g) : g.players.slice().sort((a, b)=> E.netWorth(b) - E.netWorth(a));
-  const rank = E.rankPosition ? E.rankPosition(g, p, g.players) : (ranked.findIndex(x=>x.id === p.id) + 1);
+  const rank = E.rankPosition ? E.rankPosition(g, p, g.players) : (p.out ? null : (ranked.findIndex(x=>x.id === p.id) + 1));
+  const rankOf = E.eligibleRankCount ? E.eligibleRankCount(g, g.players) : g.players.filter(x=>x && !x.out).length;
   const toneColor = TONE[out.tone] || 'var(--accent)';
   const gradeColor = sc.total >= 72 ? 'var(--green)' : sc.total >= 45 ? 'var(--orange)' : 'var(--red)';
   const passive = m.out ? m.peakPassive : m.f.passive;
@@ -823,7 +826,7 @@ function reportHTML(g, pid){
               <span class="chip">${g.rule} 规则</span>
               <span class="chip">${E.modeLabel(g)}</span>
               <span class="chip">第 ${g.round} 轮${E.isAgeMode(g) ? ' · ' + E.ageOf(g, p) + ' 岁' : ''}</span>
-              <span class="chip">净资产第 ${rank} / ${g.players.length} 名</span>
+              <span class="chip">${rank != null ? `净资产第 ${rank} / ${rankOf} 名` : `已出局（${esc(p.outReason || '破产')}，不计入有效名次）`}</span>
             </div>
             <p class="sum-hero__desc">${esc(out.desc)}</p>
             ${g.winReason ? `<p class="hint">结局：${esc(g.winReason)}</p>` : ''}
