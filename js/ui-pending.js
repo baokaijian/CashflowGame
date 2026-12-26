@@ -175,7 +175,7 @@ function showPending(){
 /* ------------------------------ 通用 ------------------------------ */
 function showInfo(g, p, P){
   U.openModal(`
-    <div class="modal__head"><h3>${P.ico} ${esc(P.title)}</h3></div>
+    <div class="modal__head"><h3>${P.ico || ''} ${esc(P.title)}</h3></div>
     <div class="modal__body"><p class="muted">${esc(P.msg||'')}</p></div>
     ${foot(`<button class="btn btn--primary" data-ok>确定</button>`)}`,
     { onMount(m, token){
@@ -326,13 +326,14 @@ function showDealCard(g, p, card, P){
   const jointOthers = others.filter(x=>!E.isPaused(x));
   const maskOpp = oid => !!(window.UiGame && window.UiGame.isOpponentMasked && window.UiGame.isOpponentMasked(g, oid));
   const solo = E.isSolo(g);
+  const sellOthers = solo ? [] : jointOthers;
   /* 机构合伙的分账读自引擎的纯函数 —— 界面上写的数字必须与实扣一致 */
   const orgPlans = window.OPERATIONS.partners.map(x=>A.orgPartnerPlan(g,card,x.id));
   let orgPlan=orgPlans.find(x=>x.contract.id===(P.orgPartnerId||'balanced'))||orgPlans[0];
 
   const qtyHtml = unitDeal ? `
     <div class="sec__title">购买数量（${card.min} — ${card.max}）</div>
-    <p class="hint">此数量仅影响你本人购买；若把投资卡卖给其他玩家，受让人固定按最低数量（${card.min} ${card.kind==='stock'?'股':'单位'}）承接。</p>
+    ${sellOthers.length ? `<p class="hint">此数量仅影响你本人购买。转让时，受让人固定按最低数量（${card.min} ${card.kind==='stock'?'股':'单位'}）承接。</p>` : ''}
     <div class="number-row">
       <div class="stepper"><button data-minus>−</button>
         <input id="qty" type="number" value="${card.min}" min="${card.min}" max="${card.max}" step="${card.kind==='collectible'?10:100}">
@@ -370,7 +371,6 @@ function showDealCard(g, p, card, P){
      把一张自己吃不下的投资机会卖出去换现金，现实里并无对应场景
      （机构完全可以自己找项目，不必为你「看过一眼」付费）。
      多人模式照常可以卖给其他玩家。 */
-  const sellOthers = others.filter(x=>!E.isPaused(x));
   const sellMinQty = unitDeal ? (card.min || 1) : 1;
   const sellUnit = card.kind === 'stock' ? '股' : (unitDeal ? '单位' : '');
   const sellDealCost = A.dealCost(g, card, sellMinQty);

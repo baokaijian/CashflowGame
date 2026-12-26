@@ -2020,6 +2020,47 @@ window.addEventListener('load', function(){
     q('#modal [data-ok]').click();window.UI.closeModal();
   });
 
+  step('热修复：跨年共有房产日志、嵌套清偿和单人投资提示',function(){return true;},function(){
+    var E=window.Engine,A=window.Act,U=window.UiGame,UI=window.UI;
+    UI.closeModal();
+    window.startGame({rule:'202',mode:'age',count:3,seed:42,names:['甲','乙','丙'],showAll:false});
+    var g=window.Game.g;
+    g.players.forEach(function(p){p.cash=1000000;p.energy=100;p.assets.realEstate=[];});
+    g.decks.cashflow.draw.push(window.DECK_CASHFLOW.find(function(c){return c.id==='cf1';}));
+    E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow']});
+    A.buyDealJoint(g,A.chooseDeck(g,'cashflow').card,[{id:1,amt:386999}]);
+    E.clearPending(g);E.endTurn(g);
+    g.players[1].age=21;
+    var prop=g.assetMarket.properties[g.players[1].assets.realEstate[0].propertyId];
+    delete prop.wholeCost;delete prop.wholeDp;prop.rent=0;
+    U.saveState();U.tryRestore();g=window.Game.g;UI.activeTab('log');
+    ok(q('#paneLog').textContent.includes('旧档共有房产')&&g.players[1].assets.realEstate[0].cf===1673,'共有人能核对跨年修复日志，月租净额 ¥1,673');
+    E.endTurn(g);U.renderAll();UI.activeTab('log');
+    ok(g.cur===2&&!q('#paneLog').textContent.includes('旧档共有房产')&&q('#paneLog [data-masked-log]'),'非参与人看不到旧档修复日志中的房名和金额');
+
+    UI.closeModal();
+    window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    g=window.Game.g;
+    var x=g.players[0];x.inFT=true;x.cash=20000;
+    E.resolveSpace(g,x,{space:{t:'taxaudit'},deficit:0});
+    A.ftEvent(g,g.pending.key,g.pending.amount,{sessionToken:E.sessionToken(g),pendingId:g.pending.pendingId});
+    g.pending.returnPending={type:'info',title:'待确认',msg:'后续事项',p:0};
+    E.queueCashDebt(g,{pid:0,amount:300});E.activatePendingDebt(g);U.saveState();U.tryRestore();
+    q('#modal [data-ok]').click();g=window.Game.g;
+    ok(g.players[0].cash===9700&&g.pending&&g.pending.type==='info'&&q('#modal').textContent.includes('后续事项'),'还清欠款后跳过已缴税务并显示后续确认');
+    q('#modal [data-ok]').click();
+    ok(!g.pending&&g.players[0].cash===9700,'确认后待办清空且不重复扣款');
+
+    UI.closeModal();
+    window.startGame({rule:'202',mode:'solo',count:1,seed:42,names:['甲'],showAll:true});
+    g=window.Game.g;
+    g.decks.capgain.draw.push(window.DECK_CAPGAIN.find(function(c){return c.id==='cg4';}));
+    E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow'],market:window.DECK_MARKET_202.find(function(c){return c.id==='m12';})});
+    window.UiPending.showPending();q('#modal [data-k="capgain"]').click();
+    ok(q('#modal #qty')&&!q('#modal [data-sellto]')&&!q('#modal').textContent.includes('卖给其他玩家'),'单人股票卡不显示多人转让提示和按钮');
+    UI.closeModal();
+  });
+
   step('BU 六轮I：主动认输确认框、规则说明、复盘、Markdown 与 JSON 全流程统一「不计入有效名次」',function(){return true;},function(){
     OUT.push('');OUT.push('=== BU. 六轮I 主动认输全流程统一口径 ===');
     var U=window.UiGame,Su=window.UiSummary;

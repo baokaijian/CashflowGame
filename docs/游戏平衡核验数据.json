@@ -14036,9 +14036,9 @@
     }
   ],
   "verification": {
-    "date": "2026-12-26",
-    "parentCommit": "b689a41",
-    "sourceId": "round6-worktree",
+    "date": "2026-12-27",
+    "parentCommit": "bdcb19a",
+    "sourceId": "round6-hotfix",
     "endAge": 70,
     "command": "node tools/audit-balance.js --out /tmp/cashflow-balance.json",
     "fileSha256": {
@@ -14046,8 +14046,8 @@
       "js/data-board.js": "0a0cb46368e5411c05a74b9e287409dcbf23c09187c8def59b76004177456b65",
       "js/data-cards-101.js": "732a4c7d80083418ccc09bf7a23143ee8a094a9a71d005a5298f30676d9e9988",
       "js/data-cards-202.js": "bf654c1d2fc334573aa89d7ba1dfb47966e79a654cbf3ec714ec77a1c4009fa1",
-      "js/engine.js": "35c206369a5a32411f1555dd9f8889e73debac3b1dc27fa10d1fed7d763ba15c",
-      "js/engine-actions.js": "700737e0a41d1224359c8f7178c0cbb2a41084d9f98f0160a311f12f4a26a5ef",
+      "js/engine.js": "fe7317b689e2b198589013c30927ee29f77d773478a6b6c8ae2ff2fcaecc4a65",
+      "js/engine-actions.js": "765df2dd5fec735590d4da4d6d4d571a0f601c7170e73730934e971837ea67be",
       "tools/audit-balance.js": "c291af7639a80a1cfb4124148f888c9584af77aa7354d36704ab345f0c8bad7a"
     }
   }

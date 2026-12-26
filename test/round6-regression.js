@@ -405,6 +405,10 @@ runGroup('A3', '旧档认输者残留租金绝不覆盖已发生 M29 降租；¥
     };
     const g = roundTripTwice(S, g0, false);
     const prop = E.assetMarket(g).properties[pid];
+    Object.assign(g0.assetMarket.properties[pid], {wholeCost:1290000, legacyJointRepaired:true, rent:5097});
+    const repaired = roundTripTwice(S,g0);
+    assert.equal(repaired.assetMarket.properties[pid].rent, 4300);
+    assert.equal(repaired.players[0].assets.realEstate[0].rent, 3986);
     assert.equal(prop.rent, 4300, '恢复后整套租金必须保持 ¥4,300，绝不合成 ¥5,097');
     assert.equal(g.players[1].assets.realEstate[0].rent, 1111, '乙当前有效租金保持 ¥1,111');
     assert.equal(g.players[0].assets.realEstate[0].rent, 3986, '出局甲历史快照保留');
@@ -744,7 +748,108 @@ runGroup('I2', '主动认输全流程统一「不计入有效名次」，无旧�
 });
 
 /* ==================== J1 · 共享 verifyConsistency 按表头逐列 + 事件标签绑定校验 + 7 类改错检出 ==================== */
-runGroup('J1', 'verifyConsistency 逐列校验策略/职业/合计与事件标签顺序，7 类改错样本（含文员/合计/事件对调）全部检出', () => {
+runGroup('Hotfix', '跨年旧租与间接迁移、挂牌买回、交易条款、只读报价和嵌套欠款', () => {
+  const c = loadEnv(), E = c.Engine, A = c.Act, S = c.SaveState;
+  function draw(g, id = 'cf1') {
+    const deck = id.startsWith('cf') ? 'cashflow' : 'capgain';
+    g.decks[deck].draw.push(c['DECK_' + deck.toUpperCase()].find(x => x.id === id));
+    E.setPending(g, {type:'opportunity202', choices:['capgain','cashflow']});
+    return A.chooseDeck(g, deck).card;
+  }
+  function market(g, id) {
+    const card = c.DECK_MARKET_202.find(x => x.id === id);
+    E.setPending(g, {type:'market', card});
+    return A.marketImpact(g, card);
+  }
+  for (const amt of [386999, 386000]) {
+    const g = cleanGame(c, {count:3});
+    assert(A.buyDealJoint(g, draw(g), [{id:1, amt}]).ok);
+    E.clearPending(g);
+    g.players[1].age = 21;
+    const id = g.players[0].assets.realEstate[0].propertyId;
+    const prop = g.assetMarket.properties[id];
+    delete prop.wholeCost;
+    delete prop.wholeDp;
+    prop.rent = amt === 386999 ? 0 : 5418;
+    prop.referencePrice = 1161000;
+    const b = roundTripTwice(S, g);
+    const sum = key => b.players.slice(0,2).reduce((n,p) => n + p.assets.realEstate[0][key], 0);
+    assert.equal(b.assetMarket.properties[id].rent, 5375);
+    assert.equal(sum('rent'), 5375);
+    assert.equal(sum('cf'), 1673);
+    assert.equal(snap(b.players.map(p => p.cash)), snap(g.players.map(p => p.cash)));
+    const logs = b.log.filter(l => l.text.includes('旧档共有房产'));
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].scope, 'shared');
+    assert.equal(snap(logs[0].participants), '[0,1]');
+    market(b, 'm29');
+    assert.equal(sum('rent'), 4300);
+    assert.equal(sum('cf'), 598);
+  }
+  for (const [id, amt, pid] of [['cf1',100033,1], ['cf1',100044,2], ['cf2',100035,2]]) {
+    const g = cleanGame(c, {count:3, cash:2000000}), card = draw(g, id);
+    assert(A.buyDealJoint(g, card, [{id:1,amt}, {id:2,amt}]).ok);
+    E.clearPending(g);
+    const quote = market(g, id === 'cf1' ? 'm27' : 'm28').options[pid];
+    assert(A.marketSell(g, quote).ok);
+    E.clearPending(g);
+    for (let i=0; i<pid; i++) E.endTurn(g);
+    E.setPending(g, {type:'opportunity202', choices:['capgain','cashflow']});
+    const listing = E.propertyListings(g)[0];
+    assert(A.buyPropertyListing(g, listing.listingId, listing).ok);
+    for (const b of [g, roundTripTwice(S,g)]) {
+      assert.equal(b.players.reduce((n,p) => n + p.assets.realEstate[0].rent, 0), card.rent);
+    }
+  }
+  {
+    const g = cleanGame(c), card = draw(g, 'cg3');
+    rejectUnchanged(g, () => A.buyDeal(g, {...card, price:1}), '个人改价');
+    rejectUnchanged(g, () => A.buyDeal(g, card, {qty:0}), '零股');
+    assert(A.chooseDeck(g, 'cashflow').ok);
+    rejectUnchanged(g, () => A.buyDeal(g, card), '已换卡');
+    assert(A.chooseDeck(g, 'capgain').ok);
+    assert(A.buyDeal(g, g.pending.deal).ok);
+    assert.equal(g.players[0].cash, 998700);
+  }
+  {
+    const g = cleanGame(c, {count:1,mode:'solo'}), card = draw(g);
+    rejectUnchanged(g, () => A.buyDealWithOrg(g, {...card, dp:2}), '机构改价');
+    assert(A.buyDealWithOrg(g, card).ok);
+    assert.equal(g.players[0].cash, 806500);
+  }
+  {
+    const g = cleanGame(c);
+    assert(A.buyDeal(g,draw(g)).ok);
+    E.clearPending(g);
+    const old = market(g, 'm27').options[0], b = roundTripTwice(S,g);
+    rejectUnchanged(b, () => A.marketSell(b, {...old,sessionToken:E.sessionToken(b)}), '未重新报价');
+    assert(A.marketSell(b,A.marketOptions(b,b.pending.card)[0]).ok);
+  }
+  {
+    const g = cleanGame(c);
+    market(g, 'm36');
+    g.players[0].assets.business.push({nm:'汽车经销店', cost:258000, cf:2150});
+    const before = snap(g), options = A.marketOptions(g,g.pending.card);
+    assert.equal(snap(g), before);
+    assert(A.marketSell(g,options[0]).ok);
+    assert.equal(g.players[0].cash, 1567600);
+  }
+  {
+    const g = cleanGame(c, {cash:20000}), p = g.players[0];
+    p.inFT = true;
+    E.resolveSpace(g,p,{space:{t:'taxaudit'},deficit:0});
+    assert(A.ftEvent(g,g.pending.key,g.pending.amount,{sessionToken:E.sessionToken(g),pendingId:g.pending.pendingId}).ok);
+    g.pending.returnPending = {type:'info', title:'待确认', msg:'后续事项', p:0};
+    const d = E.queueCashDebt(g,{pid:0,amount:300});
+    E.activatePendingDebt(g);
+    const b = roundTripTwice(S,g);
+    assert(A.payCashDebt(b,d.id).ok);
+    assert.equal(b.pending.type, 'info');
+    assert.equal(b.players[0].cash, 9700);
+  }
+});
+
+runGroup('J1', 'verifyConsistency 逐列校验策略/职业/合计与事件标签顺序，9 类改错样本（含文员/合计/事件对调）全部检出', () => {
   const { verifyConsistency } = require(path.join(ROOT, 'test', 'lib', 'verify-consistency.cjs'));
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-r6-j1-'));
   try {
@@ -757,7 +862,7 @@ runGroup('J1', 'verifyConsistency 逐列校验策略/职业/合计与事件标�
     // 正向通过
     assert.equal(verifyConsistency(fresh, committed, md), true);
 
-    // 全部 7 类反向改错（仅改内存副本）必须抛出异常
+    // 全部 9 类反向改错（仅改内存副本）必须抛出异常
     assert.throws(() => verifyConsistency(fresh, committed, md.replace('101 / hold | 72', '101 / hold | 71')), '策略行改错必检出');
     assert.throws(() => verifyConsistency(fresh, committed, md.replace('公司文员 | 0 / 12 / 0', '公司文员 | 0 / 11 / 1')), '职业结局列改错必检出');
     assert.throws(() => verifyConsistency(fresh, committed, md.replace('0 / 48 / 0', '0 / 44 / 4')), '合计结局列改错必检出');
@@ -766,6 +871,8 @@ runGroup('J1', 'verifyConsistency 逐列校验策略/职业/合计与事件标�
       '首次投资于 **35 岁 / 第 33 回合**，同局首次资金缺口于 **31 岁 / 第 25 回合**'
     )), '同一行对调投资与缺口时间必检出');
     assert.throws(() => verifyConsistency(fresh, committed, md.replace('20260948', 'TMP').replace('20261024', '20260948').replace('TMP', '20261024')), '互换个案种子必检出');
+    assert.throws(() => verifyConsistency(fresh, committed, md.replace('圆梦 | 企业成就','企业成就 | 圆梦')));
+    assert.throws(() => verifyConsistency(fresh, committed, md.replace('首次实际投资（未发生单列）','首次资金缺口（未发生）')));
     const badSha = JSON.parse(JSON.stringify(committed));
     badSha.verification.fileSha256['js/engine.js'] = '0'.repeat(64);
     assert.throws(() => verifyConsistency(fresh, badSha, md), '改写源码摘要必检出');
@@ -844,7 +951,7 @@ runGroup('V', '202 低收入四职业同 24 种子独立保守去杠杆策略可
   }
 
   // 2) 运行独立保守去杠杆策略验证 24 局无死锁、无负现金、投资可达显著高于原固定策略
-  let totalInvested = 0, reached61 = 0;
+  let totalInvested = 0, reached61 = 0, maxClerk = 0;
   for (const sample of samples) {
     const g = E.newGame({ rule: '202', mode: 'solo', count: 1, names: ['保守复核'], seed: sample.seed });
     const p = g.players[0];
@@ -940,9 +1047,16 @@ runGroup('V', '202 低收入四职业同 24 种子独立保守去杠杆策略可
       }
       E.endTurn(g);
     }
+    if (sample.career === '公司文员') maxClerk = Math.max(maxClerk,p.age);
     if (invested) totalInvested++;
     if (seen61) reached61++;
   }
+  const md = fs.readFileSync(path.join(ROOT,'docs','游戏平衡核验.md'),'utf8');
+  const solo = E.newGame({rule:'202', mode:'solo', count:1, seed:42});
+  const min = Math.min(...c.OPERATIONS.partners.flatMap(z => c.DECK_CASHFLOW.filter(k => k.joint).map(k => A.orgPartnerPlan(solo,k,z.id).mine)));
+  assert.equal(maxClerk, 56);
+  assert.equal(min, 116100);
+  assert(md.includes('最长存活至 ' + maxClerk + ' 岁') && md.includes('资金后盾方案最低自付 ¥' + min.toLocaleString('en-US')));
   assert.equal(totalInvested, 9, '独立保守去杠杆策略在 24 个低收入种子中投资可达 9 局（高于原策略 2/48）');
   assert.equal(reached61, 2, '独立保守去杠杆策略有 2 局抵达 61 岁触发退休');
 });

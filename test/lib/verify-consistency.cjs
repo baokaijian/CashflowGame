@@ -124,6 +124,7 @@ function verifyConsistency(freshObj, committedObj, mdText, rootDir) {
     t.headers[1] === '局数'
   );
   assert(stratTable, 'Markdown 缺少标准的 9 列策略汇总表');
+  assert.deepEqual(stratTable.headers, ["规则 / 策略", "局数", "曾出圈", "出圈年龄中位数¹", "破产", "达到回合上限", "死锁 / 未解决负现金", "圆梦", "企业成就"], '表头缺失、重复或顺序不符');
   assert.equal(stratTable.rows.length, 4, '策略汇总表必须正好 4 行');
   const seenStrat = new Set();
   for (let idx = 0; idx < freshObj.summary.length; idx++) {
@@ -156,6 +157,7 @@ function verifyConsistency(freshObj, committedObj, mdText, rootDir) {
     t.headers[6].includes('六分类')
   );
   assert(lowTable, 'Markdown 缺少标准的 7 列低收入四职业统计表');
+  assert.deepEqual(lowTable.headers, ["职业", "出圈 / 破产 / 存活", "首次实际投资（未发生单列）", "首次投资年龄 / 回合（分组统计）", "首次资金缺口（未发生）", "首次缺口年龄 / 回合（分组中位）", "六分类互斥（只有缺口 / 只有投资 / 先缺口后投资 / 先投资后缺口 / 同回合 / 均无）"], '表头缺失、重复或顺序不符');
   assert.equal(lowTable.rows.length, 5, '低收入四职业表必须包含 4 个职业行和 1 个合计行');
 
   const seenCareers = new Set();

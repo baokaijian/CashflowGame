@@ -274,7 +274,7 @@ function renderAssets(p, g){
   if(a.realEstate.length) blocks.push(a.realEstate.map(r=>{
     const prop = g && g.assetMarket && g.assetMarket.properties && g.assetMarket.properties[r.propertyId];
     const rentWarn = prop && prop.legacyRentUncertain
-      ? ` · ⚠️ 旧档租金待核对（${prop.legacyRentUncertain.missing}；采用整套毛租金 ¥${prop.legacyRentUncertain.adoptedRent}，${prop.legacyRentUncertain.impact}）`
+      ? ` · ⚠️ 旧档租金待核对（${prop.legacyRentUncertain.missing}；${prop.legacyRentUncertain.impact}）`
       : '';
     return assetLine(r.nm, `首付 ${money(r.dp)} · 本人购入总价 ${money(r.cost)} · 项目融资余额 ${money(E.projectDebt(r))}${g?` · 本人参考估值 ${money(E.propertyValue(g,r))}`:''} · 房租净收入 ${money(E.assetCashflow(r))}/月 · ${operationMeta('realEstate',r)} · 编号 ${r.propertyId||'待登记'}${rentWarn}`);
   }).join(''));

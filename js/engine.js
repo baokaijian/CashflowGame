@@ -821,7 +821,7 @@ function marketShockOf(g, kind){
 }
 /* 价格周期：确定性正弦，不引入随机数 —— 同一存档重放必须得到同样的估值，
    否则存档、复盘与回归都会失去可复现性。各类资产相位错开，避免同涨同跌。 */
-function marketCycleOf(g, kind){
+function marketCycleOf(g, kind, atAge){
   const cy = (window.MARKET && window.MARKET.cycle) || {};
   /* 不参与周期的资产（存款 / 理财）：本金是约定金额，不随行情涨跌 */
   if((cy.flat || []).indexOf(kind) >= 0) return 1;
@@ -830,7 +830,7 @@ function marketCycleOf(g, kind){
   /* ⚠️ phase 里找不到该类资产时默认 0 —— 那会让它与房产同相、同步涨跌。
      所以相位表的键名必须与 ASSET_KINDS 对齐（见 MARKET 注释与回归断言）。 */
   const ph    = numOrDef((cy.phase || {})[kind], 0);
-  const elapsed = g ? Math.max(0, ...(g.players || []).map(p=>ageOf(g, p) - g.startAge)) : 0;
+  const elapsed = !g ? 0 : atAge==null ? marketAge(g) : Math.max(0,atAge-g.startAge);
   const t = elapsed / years * Math.PI * 2 + ph;
   return 1 + amp * Math.sin(t);
 }
@@ -1093,6 +1093,21 @@ function recordPropertySale(g,p,item,plan,wholePrice,reason,relist=true){
   if(relist) m.listings.push({id:'listing-'+(++m.next),propertyId:prop.id,sourceHoldingId:item.holdingId||null,share:plan.share,
     heldYears:numOr(item.heldYears),listedAge:marketAge(g),soldBy:p.id,availableTurn:numOr(g.turnNo)+1,status:'listed'});
 }
+/* 挂牌只分配整租中尚未记入持仓的部分，不能因买回顺序改变其他业主的租金。 */
+function listingRent(g, prop, listing){
+  const held = g.players.flatMap(p=>p.assets.realEstate.filter(r=>r.propertyId===prop.id));
+  const listed = g.assetMarket.listings.filter(l=>l.propertyId===prop.id && l.status==='listed')
+    .sort((a,b)=>a.soldBy-b.soldBy || String(a.id).localeCompare(String(b.id)));
+  const index = listed.indexOf(listing);
+  const share = [...held,...listed].reduce((n,x)=>n+holdingShare(x),0);
+  // 机构及已退出者的份额不参与在场玩家尾差再分配。
+  if(index<0 || Math.abs(share-1)>1e-6 || g.players.some(p=>(p.out || p.finished) &&
+     p.assets.realEstate.some(r=>r.propertyId===prop.id))){
+    return Math.round(prop.rent*listing.share);
+  }
+  const remaining = Math.max(0,prop.rent-held.reduce((n,r)=>n+numOr(r.rent),0));
+  return splitInt(remaining,listed.map(holdingShare))[index];
+}
 function listingPlan(g,listing){
   const prop=assetMarket(g).properties[listing.propertyId];
   if(!prop || prop.legacyIncomplete || listing.status!=='listed' || numOr(g.turnNo)<listing.availableTurn) return null;
@@ -1100,7 +1115,7 @@ function listingPlan(g,listing){
   const cost=propertyValue(g,sample), down=Math.max(0,Math.min(1,prop.downRate));
   const dp=Math.round(cost*down),debt=cost-dp,fee=Math.round(cost*Math.max(0,numOr(assetMarket(g).feeRate)));
   const capital=capitalProperty(prop);
-  const rent=capital?0:Math.round(prop.rent*listing.share),rate=numOrDef(window.YIELD && window.YIELD.mortgageRate,0.0041);
+  const rent=capital?0:listingRent(g,prop,listing),rate=numOrDef(window.YIELD && window.YIELD.mortgageRate,0.0041);
   return {listingId:listing.id,propertyId:prop.id,nm:prop.nm,share:listing.share,cost,dp,debt,fee,
     need:dp+fee,rent,cf:capital?0:rent-Math.round(debt*rate),rate,capital,
     operating:prop.operating,heldYears:listing.heldYears+Math.max(0,marketAge(g)-numOr(listing.listedAge)),history:prop.history};
@@ -1304,18 +1319,54 @@ function matchRentDeltaChain(ratio){
   }
   return hits2.length === 1 ? hits2[0] : null;
 }
-/* 旧版共有房产在首个小份额登记时曾按取整小份额反推整套价与毛租金。
-   仅当同实体存在完整 100% 产权证据且未被后续真实买卖/挂牌覆盖时，校正整套成本/首付；
-   绝不把不同时点（如认输/出局残留与已降租在场者）的持仓租金直接相加覆盖真实行情。 */
+/* 每次调租按有效持仓总份额分配整元，利息按同一利率的融资合计取整。
+   旧档修复与新行情共用计算，已出局或终龄的历史持仓不传入。 */
+function applyPropertyRent(holders, rent){
+  const shares = holders.map(holdingShare);
+  const rents = splitInt(Math.round(rent * shares.reduce((s,v)=>s+v,0)),shares);
+  const byRate = new Map();
+  holders.forEach((r,i)=>{
+    r.rent = rents[i];
+    const rate = numOrDef(r.financingRate,0.0041);
+    if(!byRate.has(rate)) byRate.set(rate,[]);
+    byRate.get(rate).push(r);
+  });
+  byRate.forEach((items,rate)=>{
+    const debts = items.map(projectDebt);
+    const interest = splitInt(Math.round(debts.reduce((s,d)=>s+d,0)*rate),debts);
+    items.forEach((r,i)=>{ r.cf = r.rent-interest[i]; });
+  });
+}
+/* 旧档只保留购入时的综合指数。用买入时的年龄剥离房价周期，
+   不把后来过发薪日产生的估值变化当作调租。两次调租顺序不明时须核对取整。 */
+function legacyRentEvidence(g, prop, card){
+  if(!card || !(prop.referenceIndex>0)) return null;
+  const age = Math.max(prop.createdAge || g.startAge, ...(prop.history || []).map(h=>h && h.age || g.startAge));
+  const shockAtPurchase = prop.referenceIndex / marketCycleOf(g,'realEstate',age);
+  const chain = matchRentDeltaChain(marketShockOf(g,'realEstate') / shockAtPurchase);
+  if(!chain) return null;
+  const replay = steps=>steps.reduce((value,pct)=>Math.round(value*(1+pct)),card.rent);
+  const rent = replay(chain);
+  if(chain.length>1 && replay(chain.slice().reverse())!==rent) return null;
+  return {baseRent:card.rent,chain,adoptedRent:rent};
+}
 function repairLegacyJointProperties(g){
   const m = g && g.assetMarket;
   if(!m || !m.properties) return g;
   const listings = Array.isArray(m.listings) ? m.listings : [];
+  // 老版本的修复日志没有产权编号，同名房无法安全补认参与人。
+  for(const row of g.log || []){
+    if(row.pid==null && !row.participants && /^旧档共有房产「.*」整套毛租金/.test(row.text)){
+      row.scope='private';
+    }
+    if(row.cashflowSummary && row.text && row.text.includes('触发：旧档共有房产「')){
+      row.text=row.text.split('触发：旧档共有房产「')[0]+'触发：旧档账本核对';
+    }
+  }
   Object.values(m.properties).forEach(prop=>{
-    if(!prop || prop.destroyed || prop.capital || prop.wholeCost != null) return;
-    if(listings.some(l=>l && l.propertyId === prop.id)) return;
+    if(!prop || prop.destroyed || prop.capital || prop.jointRentVersion===2) return;
     const hist = Array.isArray(prop.history) ? prop.history : [];
-    if(hist.some(h=>h && !['买入','存档登记'].includes(h.type))) return;
+
     const holderRows = [];
     (g.players || []).forEach(pl=>{
       if(!pl || !pl.assets || !Array.isArray(pl.assets.realEstate)) return;
@@ -1328,64 +1379,66 @@ function repairLegacyJointProperties(g){
     const sumDp = Math.round(holderRows.reduce((s, x)=>s + numOr(x.r.dp), 0));
     if(sumCost <= 0) return;
 
-    const ratio = marketIndex(g, 'realEstate') / Math.max(prop.referenceIndex || 1, 0.01);
-    const noRentMovement = Math.abs(ratio - 1) < 1e-9;
-    const allActive = holderRows.every(x=>!x.pl.out && !x.pl.finished);
-    const sumRent = Math.max(0, Math.round(holderRows.reduce((s, x)=>s + numOrDef(x.r.rent, numOr(x.r.cf) + projectDebt(x.r) * numOrDef(x.r.financingRate, 0.0041)), 0)));
-
-    if(prop.referencePrice !== sumCost){
-      prop.referencePrice = sumCost;
-      prop.legacyJointRepaired = true;
-    }
-    if(noRentMovement && allActive && sumRent > 0){
-      if(prop.rent !== sumRent){
-        prop.rent = sumRent;
-        prop.legacyJointRepaired = true;
+    const active = holderRows.filter(x=>!x.pl.out && !x.pl.finished).map(x=>x.r);
+    const allActive = active.length===holderRows.length;
+    const sumRent = holderRows.reduce((sum,x)=>sum+numOr(x.r.rent),0);
+    const relisted = listings.some(l=>l && l.propertyId===prop.id);
+    if(relisted || hist.some(h=>h && !['买入','存档登记'].includes(h.type))){
+      // 旧版买回时逐笔取整可能多/少一元。只校正完整且在场的已回购份额。
+      if(relisted && allActive && prop.rent>0 && sumRent!==prop.rent &&
+          holderRows.every(({r})=>Math.abs(r.rent-prop.rent*holdingShare(r))<=1)){
+        const rents = splitInt(prop.rent,active.map(holdingShare));
+        active.forEach((r,i)=>{r.cf+=rents[i]-r.rent; r.rent=rents[i];});
       }
-    } else if(prop.rent === 0){
-      const cardSpec = findRealEstateCardSpec(prop.nm, sumCost, sumDp);
-      const chain = cardSpec ? matchRentDeltaChain(ratio) : null;
-      const activeHolders = holderRows.filter(x=>!x.pl.out && !x.pl.finished);
-      const activeAllZero = activeHolders.length > 0 && activeHolders.every(x=>numOr(x.r.rent) === 0);
-      if(cardSpec && chain && chain.length > 0 && activeAllZero){
-        let rebuilt = cardSpec.rent;
-        chain.forEach(pct=>{ rebuilt = Math.max(0, Math.round(rebuilt * (1 + pct))); });
-        prop.rent = rebuilt;
-        prop.legacyJointRepaired = true;
-        prop.legacyRentReconstructed = { baseRent: cardSpec.rent, chain, adoptedRent: rebuilt };
-        const shares = activeHolders.map(x=>holdingShare(x.r));
-        const activeShareSum = shares.reduce((s, v)=>s + v, 0);
-        const allocRents = splitInt(Math.round(rebuilt * activeShareSum), shares);
-        const byRate = new Map();
-        activeHolders.forEach((x, idx)=>{
-          x.r.rent = allocRents[idx];
-          const rk = String(x.r.financingRate);
-          const grp = byRate.get(rk) || { rate: x.r.financingRate, items: [] };
-          grp.items.push(x.r);
-          byRate.set(rk, grp);
-        });
-        byRate.forEach(grp=>{
-          const debts = grp.items.map(r=>projectDebt(r));
-          const totalInt = Math.round(debts.reduce((s, d)=>s + d, 0) * grp.rate);
-          const allocInts = splitInt(totalInt, debts);
-          grp.items.forEach((r, i)=>{ r.cf = r.rent - allocInts[i]; });
-        });
-        if(!prop.legacyRentLogged){
-          prop.legacyRentLogged = true;
-          log(g, `旧档共有房产「${prop.nm}」整套毛租金原记录为 ¥0，已依据原卡与已核实租金行情链重建为 ${money(rebuilt)}/月（不追溯历史现金）。`, 'info');
-        }
-      } else {
-        prop.legacyRentUncertain = {
-          missing: '缺少可核实的历史租金行情链或原始整套毛租金依据',
-          adoptedRent: 0,
-          impact: '未擅自恢复未降租原值，当前按整套毛租金 ¥0 计租（仅扣项目利息）'
-        };
-        if(!prop.legacyRentLogged){
-          prop.legacyRentLogged = true;
-          log(g, `旧档共有房产「${prop.nm}」整套毛租金为 ¥0 且证据不足（${prop.legacyRentUncertain.missing}），采用值 ¥0，未擅自恢复未降租原值（当前仅扣项目利息）。`, 'bad');
-        }
+      return;
+    }
+    if(prop.wholeCost!=null && !prop.legacyJointRepaired && !prop.legacyRentUncertain &&
+       prop.rent!==0 && !(allActive && sumRent!==prop.rent)) return;
+    const card = findRealEstateCardSpec(prop.nm,sumCost,sumDp);
+    const evidence = legacyRentEvidence(g,prop,card);
+    const participants = holderRows.map(x=>x.pl.id);
+    const meta = {scope:'shared',participants};
+    const previous = prop.rent;
+    if(prop.referencePrice!==sumCost){
+      prop.referencePrice=sumCost;
+      prop.legacyJointRepaired=true;
+    }
+    // 完整在场的原始持仓保留原卡的尾差。遇调租时不把退出者旧租金加回来。
+    const original = allActive && sumRent>0 && (!card || sumRent===card.rent);
+    const noChange = evidence && !evidence.chain.length;
+    if(original && (noChange || !evidence)){
+      prop.rent=sumRent;
+    }else if(evidence && evidence.chain.length && active.length){
+      const target=evidence.adoptedRent;
+      const matches=active.every(r=>Math.abs(r.rent-target*holdingShare(r))<=1);
+      const badBase=hist[0] && holderRows.find(x=>x.r.holdingId===hist[0].holdingId);
+      // 早期版本将首位持有者已取整的租金除以份额作为整套租金。
+      const first=badBase && badBase.r;
+      const inferred=first && first.share>0 ? Math.round(Math.round(card.rent*first.share)/first.share) : null;
+      const legacyValue=inferred==null ? null : evidence.chain.reduce((v,pct)=>Math.round(v*(1+pct)),inferred);
+      if(matches || previous===0 || previous===legacyValue){
+        prop.rent=target;
+        applyPropertyRent(active,target);
+        prop.legacyRentReconstructed=evidence;
       }
     }
+    if(prop.rent>0){
+      delete prop.legacyRentUncertain;
+      if(prop.rent!==previous){
+        prop.legacyJointRepaired=true;
+        log(g,`旧档共有房产「${prop.nm}」整套毛租金由 ${money(previous)} 校正为 ${money(prop.rent)}/月，按持有份额计租，已结算现金不变。`,'info',null,meta);
+      }
+    }else if(prop.rent===0){
+      prop.legacyRentUncertain={
+        missing:'缺少可核实的历史租金行情链或原始整套毛租金依据',
+        adoptedRent:0,impact:'按 ¥0 租金计入，仅扣项目利息，已结算现金不变'
+      };
+      applyPropertyRent(active,0);
+      if(!prop.legacyRentLogged){
+        log(g,`旧档共有房产「${prop.nm}」整套毛租金为 ¥0，历史证据不足，当前仅扣项目利息。`,'bad',null,meta);
+      }
+    }
+    prop.jointRentVersion=2;
     prop.wholeCost = sumCost;
     prop.wholeDp = sumDp;
     prop.downRate = Math.max(0, Math.min(1, sumDp / sumCost));
@@ -1593,6 +1646,7 @@ function cashflowSnapshot(g,p){
 /* 自动记录当前账本变化，不改变现金或结算。基准随存档保存，重绘不重复记账。 */
 function recordCashflowChanges(g,cause){
   if(!g||g.over)return;
+  if(cause && cause.startsWith('旧档共有房产「')) cause='旧档账本核对';
   g.players.forEach(p=>{
     if(p.out||p.finished||lifeComplete(g,p))return;
     const now=cashflowSnapshot(g,p),before=p.cashflowPreview;
@@ -1952,6 +2006,7 @@ function isPendingFromCurrentSession(g, P){
   if(!g || !P || typeof P !== 'object') return false;
   return pendingSessions.get(P) === sessionToken(g);
 }
+function isBoundDeal(card){ return dealBindings.has(card); }
 function bindDeal(g, P, card){
   if(!g || !P || !card || typeof card !== 'object') return card;
   const terms = snapshotDealTerms(card);
@@ -2254,9 +2309,7 @@ function allocatePendingId(g, usedSet){
 function migratePendingIds(g){
   if(!g || !g.pending) return g;
   /* 恢复时如遇到已扣款但尚未清理的自由圈事件，直接推进至后续待办或清空，绝不重复扣款或卡在“接受结果”。 */
-  while(g.pending && g.pending.type === 'ftEvent' && g.pending._consumed === true){
-    g.pending = sanitizePendingForOutPlayer(g, g.pending.returnPending || null);
-  }
+  if(g.pending.type==='ftEvent' && g.pending._consumed) g.pending=sanitizePendingForOutPlayer(g,g.pending);
   if(!g.pending && hasPendingDebts(g)) activatePendingDebt(g);
   if(!g.pending) return g;
   const nodes = collectPendingNodes(g.pending);
@@ -2933,6 +2986,9 @@ function activatePendingDebt(g){
   return g.pending;
 }
 function sanitizePendingForOutPlayer(g, pending){
+  while(pending && pending.type==='ftEvent' && pending._consumed===true){
+    pending=pending.returnPending || null;
+  }
   if(!pending || !g) return null;
   const owner = g.players[pending.p];
   if(pending.type === 'opportunity202' && owner && owner.out){
@@ -3223,7 +3279,8 @@ function clearPending(g){
   if(hasUnresolvedDisaster(g, g.pending)){
     return false;
   }
-  g.pending = null;
+  g.pending = g.pending && g.pending.type==='ftEvent' && g.pending._consumed
+    ? sanitizePendingForOutPlayer(g,g.pending) : null;
   return true;
 }
 
@@ -3658,7 +3715,7 @@ window.Engine = {
   log, optionActive, expireOptions, checkBankruptcy, settleNegativeCash, checkLastStanding, win, ftMonthlyIncome: ftMonthly,
   canonicalSymbol, symbolInfo, pendingDebts, hasPendingDebts, pendingDebtFor, queueCashDebt, activatePendingDebt, resolveCashDebt, migrateNegativeCash, actionBlockReason,
   isPaused, isLandRealEstate, matchDisasterAsset, disasterPlan, hasUnresolvedDisaster, isMarketImpactApplied, hasUnappliedMarket, sanitizePendingForOutPlayer,
-  makeGameId, sessionToken, rotateSessionToken, isPendingFromCurrentSession, bindDeal, dealMatchesPending, lockedDealTerms, migratePendingIds, dedupeHoldingIds, splitInt, recordFinalRank, rankNetWorth, rankPlayers, rankPosition, eligibleRankCount,
+  makeGameId, sessionToken, rotateSessionToken, isPendingFromCurrentSession, isBoundDeal, bindDeal, dealMatchesPending, lockedDealTerms, migratePendingIds, dedupeHoldingIds, splitInt, recordFinalRank, rankNetWorth, rankPlayers, rankPosition, eligibleRankCount,
   RING_LEN, ASSET_KEYS, liquidatableValue, applyPortfolio, deckLeft,
   /* 现金不变式：现金永不为负 */
   SELL_RATE, BANK_RATE, assetLabel, payCash, sellableAssets, sellValue, liquidate, declareBankruptcy,
@@ -3691,7 +3748,7 @@ window.Engine = {
   /* 资产估值：市场周期 + 行情冲击 + 折旧 */
   ASSET_KINDS, marketShockOf, marketCycleOf, marketIndex, bumpMarket,
   assetBookOf, appraiseAsset, appraiseAll, stampAsset,
-  assetMarket, assetName, quoteOf, stockPrice, recordQuote, holdingId, projectDebt, holdingShare, registerProperty, valuedNetWorth,
+  assetMarket, assetName, quoteOf, stockPrice, recordQuote, holdingId, projectDebt, holdingShare, registerProperty, applyPropertyRent, valuedNetWorth,
   propertyValue, propertySettlement, recordPropertySale, listingPlan, propertyListings, migrateAssets, priceDeal,
   /* 多头借贷识别 */
   multiBorrowingOf,

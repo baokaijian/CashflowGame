@@ -578,6 +578,7 @@ function logPrivacyState(g, entry){
   if(entry.pid != null){
     return entry.pid === cur.id ? 'show' : 'mask';
   }
+  if(entry.scope==='private' || entry.scope==='shared') return 'mask';
   /* 兼容无 pid 的旧存档日志：无指派玩家视作公开系统消息；有指派玩家仅在姓名唯一匹配当前玩家时展示，其余一律保守隐藏。 */
   const who = entry.who || '';
   if(!who) return 'show';
@@ -617,7 +618,7 @@ function renderLog(){
   host.innerHTML = '<div class="log">' + Game.g.log.map(l=>{
     const privacy = logPrivacyState(Game.g, l);
     if(privacy === 'mask'){
-      return `<div class="log__item log__item--info" data-masked-log><span class="log__who">${esc(l.who)}：</span><span class="muted">已隐藏对手私有财务变动与明细（开启「显示对手财务明细」或轮到该玩家时可查看）</span></div>`;
+      return `<div class="log__item log__item--info" data-masked-log>${l.who?`<span class="log__who">${esc(l.who)}：</span>`:''}<span class="muted">已隐藏对手私有财务变动与明细（开启「显示对手财务明细」或轮到该玩家时可查看）</span></div>`;
     }
     const showDetails = privacy === 'show';
     return `<div class="log__item log__item--${l.type}">${l.text.includes('一次结算（覆盖') ? '<span class="muted">【旧规则历史记录】</span>' : ''}${l.who?`<span class="log__who">${esc(l.who)}：</span>`:''}${esc(l.text)}${showDetails ? overview(l) : ''}${showDetails && Array.isArray(l.cashflowDetails)?
