@@ -16,7 +16,7 @@ test('两版方向各抽一次，来回查看不重复研究、洗牌或消耗�
 test('买入只完成投资，保留行情；普通、机构与转让均不能再次执行',()=>{
  for(const method of ['plain','org','transfer']){
   const g=game('202',method==='transfer'?2:1),P=g.pending,card=c.DECK_CASHFLOW.find(x=>x.id=== (method==='org'?'cf3':'cf5'));
-  P.deal=card;P.deckName='cashflow';P.flow.cards.cashflow=card;
+  P.deal=card;P.deckName='cashflow';P.flow.cards.cashflow=card;P.flow.view='deal';
   const r=method==='org'?A.buyDealWithOrg(g,card,'balanced'):method==='transfer'?A.sellOpportunity(g,card,1,1000):A.buyDeal(g,card);assert(r.ok);
   assert.equal(P.flow.decision,method==='transfer'?'transferred':'bought');assert.equal(P.flow.marketDone,false);assert.equal(g.pending,P);
   const before=JSON.stringify(g);assert(!A.buyDeal(g,card).ok);assert(!A.buyDealWithOrg(g,c.DECK_CASHFLOW.find(x=>x.id==='cf3')).ok);assert(!A.sellOpportunity(g,card,1,1000).ok);assert(!A.chooseDeck(g,'capgain').ok);assert.equal(JSON.stringify(g),before);

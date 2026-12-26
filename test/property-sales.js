@@ -55,14 +55,17 @@ test('卖出再买入同名房产，旧交易不能出售新房产',()=>{
   assert.notEqual(old.assetId,fresh.assetId);
   assert(!A.marketSell(g,old).ok);assert.equal(p.assets.realEstate.length,1);
 });
-test('旧档无编号时补编号，保存恢复后编号和份额报价保持一致',()=>{
+test('旧档无编号时补编号，保存恢复后编号和份额报价保持一致，旧会话凭据失效而新选项可成交',()=>{
   const g=game(),p=g.players[0];const re=property();delete re.share;
   p.assets.realEstate=[re,property(0.5)];
   const oldOptions=openMkt(g,offer),saved=JSON.parse(JSON.stringify(g));
   E.migrateTime(saved);const newOptions=A.marketOptions(saved,offer,saved.pending.impact);
-  assert.equal(JSON.stringify(newOptions),JSON.stringify(oldOptions));
+  const stripTok=xs=>xs.map(({sessionToken,...rest})=>rest);
+  assert.equal(JSON.stringify(stripTok(newOptions)),JSON.stringify(stripTok(oldOptions)));
+  assert.notEqual(newOptions[0].sessionToken,oldOptions[0].sessionToken);
   assert.equal(newOptions[0].price,1935000);
-  assert(A.marketSell(saved,oldOptions[1]).ok);
+  assert.equal(A.marketSell(saved,oldOptions[1]).ok,false);
+  assert(A.marketSell(saved,newOptions[1]).ok);
   assert.equal(saved.players[0].assets.realEstate.length,1);
 });
 test('灾害按房产编号定位，筛选与重复确认不会损毁其他房产',()=>{

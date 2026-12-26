@@ -573,7 +573,9 @@
         "max": 13
       },
       "orderCounts": {
-        "deficitBeforeInvest": 12,
+        "deficitOnly": 12,
+        "investOnly": 0,
+        "deficitBeforeInvest": 0,
         "investBeforeDeficit": 0,
         "sameTurn": 0,
         "neither": 0
@@ -615,7 +617,9 @@
         "max": 55
       },
       "orderCounts": {
-        "deficitBeforeInvest": 11,
+        "deficitOnly": 11,
+        "investOnly": 0,
+        "deficitBeforeInvest": 0,
         "investBeforeDeficit": 1,
         "sameTurn": 0,
         "neither": 0
@@ -669,7 +673,9 @@
         "max": 18
       },
       "orderCounts": {
-        "deficitBeforeInvest": 12,
+        "deficitOnly": 11,
+        "investOnly": 0,
+        "deficitBeforeInvest": 1,
         "investBeforeDeficit": 0,
         "sameTurn": 0,
         "neither": 0
@@ -723,7 +729,9 @@
         "max": 65
       },
       "orderCounts": {
-        "deficitBeforeInvest": 12,
+        "deficitOnly": 12,
+        "investOnly": 0,
+        "deficitBeforeInvest": 0,
         "investBeforeDeficit": 0,
         "sameTurn": 0,
         "neither": 0
@@ -785,8 +793,8 @@
       "dreams": 1,
       "empires": 0,
       "propertySales": 0,
-      "medianNet": 2615544,
-      "medianReward": 1389100,
+      "medianNet": 2615254,
+      "medianReward": 1389000,
       "rewardCoversDream": 1,
       "negativeFTAtEscape": 0
     },
@@ -880,8 +888,8 @@
       "dreams": 0,
       "empires": 0,
       "propertySales": 7,
-      "medianNet": 4022059,
-      "medianReward": 2218300,
+      "medianNet": 4021947,
+      "medianReward": 2218200,
       "rewardCoversDream": 1,
       "negativeFTAtEscape": 0
     },
@@ -957,7 +965,7 @@
       "empires": 0,
       "propertySales": 6,
       "medianNet": 2239065,
-      "medianReward": 744500,
+      "medianReward": 744400,
       "rewardCoversDream": 0,
       "negativeFTAtEscape": 0
     },
@@ -1108,8 +1116,8 @@
       "dreams": 0,
       "empires": 1,
       "propertySales": 6,
-      "medianNet": 693219,
-      "medianReward": 634700,
+      "medianNet": 693075,
+      "medianReward": 634600,
       "rewardCoversDream": 0,
       "negativeFTAtEscape": 0
     },
@@ -7637,14 +7645,14 @@
       "upkeep": 6,
       "reward": 0,
       "ftAt": null,
-      "cash": 1411770,
-      "net": 2269395,
+      "cash": 1411650,
+      "net": 2269275,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "c1b430231b42f7edb257e94dd46b126505bf77f995822bd7301a40ea64c11cdb",
+      "digest": "f6090d0eb16a3f7cd033d862805b51e99ca37b7bc1a687d279db2321d394def2",
       "tradeCount": 0
     },
     {
@@ -7683,7 +7691,7 @@
       "career": "三甲医院医生",
       "seed": 20260972,
       "escapeAge": 55,
-      "escapePassive": 13891,
+      "escapePassive": 13890,
       "bankrupt": false,
       "capped": false,
       "deadlock": false,
@@ -7696,15 +7704,15 @@
       "firstDeficitTurn": null,
       "energy": 16,
       "upkeep": 12,
-      "reward": 1389100,
+      "reward": 1389000,
       "ftAt": {
-        "income": 13891,
+        "income": 13890,
         "expense": 5483,
-        "cashflow": 8408,
+        "cashflow": 8407,
         "incomeSources": {
           "interest": 624,
           "dividend": 0,
-          "realEstate": 11331,
+          "realEstate": 11330,
           "business": 1936,
           "ftBusiness": 0
         },
@@ -7712,14 +7720,14 @@
         "payrollTax": 0,
         "living": 5483
       },
-      "cash": 632169,
-      "net": 2615544,
+      "cash": 631879,
+      "net": 2615254,
       "dream": true,
       "rewardCoversDream": true,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "2024206135b80b3d187494dd16e6e55cbb81af7666cf87d2c02c944db7e4bd82",
+      "digest": "893a3c3f4ef90c48700ceddb5c0ca9c37aac21164d5cdd62568f9731f30fafc4",
       "tradeCount": 0
     },
     {
@@ -7938,7 +7946,7 @@
       "career": "民航机长",
       "seed": 20260991,
       "escapeAge": 63,
-      "escapePassive": 22425,
+      "escapePassive": 22424,
       "bankrupt": false,
       "capped": false,
       "deadlock": false,
@@ -7951,15 +7959,15 @@
       "firstDeficitTurn": null,
       "energy": 8,
       "upkeep": 16,
-      "reward": 2242500,
+      "reward": 2242400,
       "ftAt": {
-        "income": 22425,
+        "income": 22424,
         "expense": 7024,
-        "cashflow": 15401,
+        "cashflow": 15400,
         "incomeSources": {
           "interest": 624,
           "dividend": 0,
-          "realEstate": 17632,
+          "realEstate": 17631,
           "business": 4169,
           "ftBusiness": 0
         },
@@ -7967,14 +7975,14 @@
         "payrollTax": 0,
         "living": 6784
       },
-      "cash": 4868172,
-      "net": 7200810,
+      "cash": 4867916,
+      "net": 7200554,
       "dream": false,
       "rewardCoversDream": true,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 49,
-      "digest": "b6c393b70e93870b6209423d709668dc6d267e9428d8cbf8002cdb652c30ce71",
+      "digest": "79b383b196360d2d5aa628e98f72c7221bfc8d2e0278dfc39c4db24af1a37612",
       "tradeCount": 0
     },
     {
@@ -8028,7 +8036,7 @@
       "career": "执业律师",
       "seed": 20260950,
       "escapeAge": 49,
-      "escapePassive": 8480,
+      "escapePassive": 8479,
       "bankrupt": false,
       "capped": false,
       "deadlock": false,
@@ -8041,15 +8049,15 @@
       "firstDeficitTurn": null,
       "energy": 8,
       "upkeep": 12,
-      "reward": 848000,
+      "reward": 847900,
       "ftAt": {
-        "income": 8480,
+        "income": 8479,
         "expense": 3185,
-        "cashflow": 5295,
+        "cashflow": 5294,
         "incomeSources": {
           "interest": 312,
           "dividend": 0,
-          "realEstate": 2631,
+          "realEstate": 2630,
           "business": 5537,
           "ftBusiness": 0
         },
@@ -8057,14 +8065,14 @@
         "payrollTax": 0,
         "living": 3185
       },
-      "cash": 513285,
-      "net": 2383410,
+      "cash": 513202,
+      "net": 2383327,
       "dream": true,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "69518e8fbbd4bc62a986673871b9173e757492fc5b33a64da5b01228661d8186",
+      "digest": "79d2c6b65d4b2147b6b577921e976ab08ebb1822145e1b6fb69a9aef338e1494",
       "tradeCount": 0
     },
     {
@@ -8087,14 +8095,14 @@
       "upkeep": 8,
       "reward": 0,
       "ftAt": null,
-      "cash": 1325557,
-      "net": 2231557,
+      "cash": 1325305,
+      "net": 2231305,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "166bcdaa337c0b66ed053ad99b2d29210b87c11d7f52654fc9ee4755a77ecfa4",
+      "digest": "a4f2d79b28b4f5b806bedbf75e8001ff0585c2c24e517dfac7086ca345afc3ff",
       "tradeCount": 0
     },
     {
@@ -8418,13 +8426,13 @@
       "reward": 0,
       "ftAt": null,
       "cash": 0,
-      "net": 331932,
+      "net": 331560,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "94c979d0ec779c3b9f50be93e57658fea7b1ed1847cbc1f20c207168dd1fd175",
+      "digest": "3b14a19d4383a8904618805ab3871c53822666027e48251ff363f87ce522e9d8",
       "tradeCount": 0
     },
     {
@@ -8447,14 +8455,14 @@
       "upkeep": 8,
       "reward": 0,
       "ftAt": null,
-      "cash": 354796,
-      "net": 945296,
+      "cash": 354772,
+      "net": 945272,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "940704eaa1a3ee7c3e7b343f84e735077d6e4a8dd8641017c95a68f3284cf925",
+      "digest": "ee0ddfb4319e495da2509075bf0d7e779ecef6cd8da7ce0e362b5074eb1b0e9c",
       "tradeCount": 0
     },
     {
@@ -8672,14 +8680,14 @@
       "upkeep": 5,
       "reward": 0,
       "ftAt": null,
-      "cash": 196914,
-      "net": 588914,
+      "cash": 196866,
+      "net": 588866,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "47fb7dd698e36bc61e47b574a513219d58537895252558759c3d5a3c32684bf6",
+      "digest": "6942b03973e82ab5eae1ff94c83c5e1c5dd1994542c4a755405aefda57b8e070",
       "tradeCount": 0
     },
     {
@@ -8852,14 +8860,14 @@
       "upkeep": 3,
       "reward": 0,
       "ftAt": null,
-      "cash": 130508,
-      "net": 329008,
+      "cash": 130400,
+      "net": 328900,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "59a70c6ed77d743a8fecdad0f55f3ce8d2537aa9647738b9cb9262474d5f782a",
+      "digest": "17c9f2baa41dae5934fa9565bf7b9b6143c28134e87c7b356d81de39ef3bc056",
       "tradeCount": 0
     },
     {
@@ -10037,14 +10045,14 @@
       "upkeep": 2,
       "reward": 0,
       "ftAt": null,
-      "cash": 1290873,
-      "net": 1874373,
+      "cash": 1290789,
+      "net": 1874289,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "8d16b0352432c4d22a3da27ffef0be25cb57abcfae37bd2fa92a84306968bcd5",
+      "digest": "6d6786347749ace0c7e06a35fa765f9a622e1184c69fc8d80320907bcce4f27b",
       "tradeCount": 1
     },
     {
@@ -10067,14 +10075,14 @@
       "upkeep": 5,
       "reward": 0,
       "ftAt": null,
-      "cash": 1242567,
-      "net": 1903692,
+      "cash": 1242243,
+      "net": 1903368,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "747c51876bd14d84d3e1d6a7bbab07471239869122a1d838cf5c2681379f1a15",
+      "digest": "dbe773428ac1102f80398d55bd44f580d84eff2a8609bfdd2ecb8efb74df7321",
       "tradeCount": 1
     },
     {
@@ -10262,14 +10270,14 @@
       "upkeep": 5,
       "reward": 0,
       "ftAt": null,
-      "cash": 1919191,
-      "net": 3064704,
+      "cash": 1919059,
+      "net": 3064572,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "8eea80ccb2922351ce661f851c148233b303dae0df0fd0087d0e402896bb2496",
+      "digest": "5527dfad6ddf12c0639f0830c57e6083eb901807e82a5213c688389de60e295a",
       "tradeCount": 1
     },
     {
@@ -10278,7 +10286,7 @@
       "career": "民航机长",
       "seed": 20260991,
       "escapeAge": 57,
-      "escapePassive": 22183,
+      "escapePassive": 22182,
       "bankrupt": false,
       "capped": false,
       "deadlock": false,
@@ -10291,15 +10299,15 @@
       "firstDeficitTurn": 56,
       "energy": 12,
       "upkeep": 14,
-      "reward": 2218300,
+      "reward": 2218200,
       "ftAt": {
-        "income": 22183,
+        "income": 22182,
         "expense": 7442,
-        "cashflow": 14741,
+        "cashflow": 14740,
         "incomeSources": {
           "interest": 312,
           "dividend": 0,
-          "realEstate": 16334,
+          "realEstate": 16333,
           "business": 5537,
           "ftBusiness": 0
         },
@@ -10307,14 +10315,14 @@
         "payrollTax": 0,
         "living": 7202
       },
-      "cash": 1570421,
-      "net": 4022059,
+      "cash": 1570309,
+      "net": 4021947,
       "dream": false,
       "rewardCoversDream": true,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 48,
-      "digest": "77ee37a3490a510ac5f29b106a5e3bec3e0149d282e83cc32d6813f1858913ea",
+      "digest": "c64e3eb5814b6ec1c999c1175f13e279679c421682acdb7058dba254858977ab",
       "tradeCount": 0
     },
     {
@@ -10323,7 +10331,7 @@
       "career": "执业律师",
       "seed": 20260921,
       "escapeAge": 53,
-      "escapePassive": 7445,
+      "escapePassive": 7444,
       "bankrupt": false,
       "capped": false,
       "deadlock": false,
@@ -10336,15 +10344,15 @@
       "firstDeficitTurn": 12,
       "energy": 20,
       "upkeep": 10,
-      "reward": 744500,
+      "reward": 744400,
       "ftAt": {
-        "income": 7445,
+        "income": 7444,
         "expense": 3854,
-        "cashflow": 3591,
+        "cashflow": 3590,
         "incomeSources": {
           "interest": 312,
           "dividend": 0,
-          "realEstate": 7133,
+          "realEstate": 7132,
           "business": 0,
           "ftBusiness": 0
         },
@@ -10352,14 +10360,14 @@
         "payrollTax": 0,
         "living": 3854
       },
-      "cash": 619738,
-      "net": 1976388,
+      "cash": 619538,
+      "net": 1976188,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 47,
-      "digest": "4557ae934fe4e99fa8f4b9d5e165d1a59a452e0ec9ade9924337280aaf8f114b",
+      "digest": "4133c2363ac14bec3ca26d455a143606a4d8abd6b325e3fc734c87cf30c8013e",
       "tradeCount": 0
     },
     {
@@ -10368,7 +10376,7 @@
       "career": "执业律师",
       "seed": 20260950,
       "escapeAge": 48,
-      "escapePassive": 6061,
+      "escapePassive": 6060,
       "bankrupt": false,
       "capped": false,
       "deadlock": false,
@@ -10381,15 +10389,15 @@
       "firstDeficitTurn": null,
       "energy": 3,
       "upkeep": 13,
-      "reward": 606100,
+      "reward": 606000,
       "ftAt": {
-        "income": 6061,
+        "income": 6060,
         "expense": 3185,
-        "cashflow": 2876,
+        "cashflow": 2875,
         "incomeSources": {
           "interest": 312,
           "dividend": 0,
-          "realEstate": 2631,
+          "realEstate": 2630,
           "business": 3118,
           "ftBusiness": 0
         },
@@ -10397,14 +10405,14 @@
         "payrollTax": 0,
         "living": 3185
       },
-      "cash": 612361,
-      "net": 1969011,
+      "cash": 612053,
+      "net": 1968703,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 44,
-      "digest": "1a99c44b37386012713816bad22f400fdedce8ded6793e47b07d32dd3b82808d",
+      "digest": "ce370db2f46945bfe1dc065edbeeee48b0c8f7afe22373db94c51423ea84ee54",
       "tradeCount": 0
     },
     {
@@ -10427,14 +10435,14 @@
       "upkeep": 7,
       "reward": 0,
       "ftAt": null,
-      "cash": 1482821,
-      "net": 2686821,
+      "cash": 1482689,
+      "net": 2686689,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "7ee362c5b230cd4565423221c9977e6921784889a7aee246a7399a8bbf529fba",
+      "digest": "2a2569d0b4270060d8de75cf4c6f3e6fd4238abccdf268bc993a02eb52d60785",
       "tradeCount": 2
     },
     {
@@ -10667,14 +10675,14 @@
         "payrollTax": 0,
         "living": 6918
       },
-      "cash": 738297,
-      "net": 3028047,
+      "cash": 738141,
+      "net": 3027891,
       "dream": true,
       "rewardCoversDream": true,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "066de7908ddde17c058167872a784c8e5ae49a65b27d655a46e89989a8e6f883",
+      "digest": "2a8ad77a25d0b0e5498d217e3772965e52113d0a7a272d01d22a901b413ea457",
       "tradeCount": 2
     },
     {
@@ -10712,14 +10720,14 @@
         "payrollTax": 0,
         "living": 4141
       },
-      "cash": 5032944,
-      "net": 11235694,
+      "cash": 5032860,
+      "net": 11235610,
       "dream": false,
       "rewardCoversDream": true,
       "empire": true,
       "firstTrackAge": 20,
       "trackPoints": 45,
-      "digest": "ad612d8a8b187d21a0da32338085838fddc63cb6196342ca5bd779b0a3103dc6",
+      "digest": "f12b4b3b7b41d867e3258901aaaf015a013954074fb7afd5a857c73b123301c9",
       "tradeCount": 3
     },
     {
@@ -10772,14 +10780,14 @@
       "upkeep": 3,
       "reward": 0,
       "ftAt": null,
-      "cash": 518274,
-      "net": 542639,
+      "cash": 518010,
+      "net": 542375,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "1372f0700633a744eb9e9e0aaaca8b456dd44e85fc8febd7873857bc84a3371f",
+      "digest": "cc7bb4faa389f7df55e23eae6271586a1068c028872356cbc7fafc08d7196941",
       "tradeCount": 1
     },
     {
@@ -10878,7 +10886,7 @@
       "career": "企业中层管理",
       "seed": 20260960,
       "escapeAge": 50,
-      "escapePassive": 6347,
+      "escapePassive": 6346,
       "bankrupt": false,
       "capped": false,
       "deadlock": false,
@@ -10891,15 +10899,15 @@
       "firstDeficitTurn": 61,
       "energy": 6,
       "upkeep": 12,
-      "reward": 634700,
+      "reward": 634600,
       "ftAt": {
-        "income": 6347,
+        "income": 6346,
         "expense": 3395,
-        "cashflow": 2952,
+        "cashflow": 2951,
         "incomeSources": {
           "interest": 312,
           "dividend": 0,
-          "realEstate": 6035,
+          "realEstate": 6034,
           "business": 0,
           "ftBusiness": 0
         },
@@ -10907,14 +10915,14 @@
         "payrollTax": 0,
         "living": 3395
       },
-      "cash": 1359503,
-      "net": 4901628,
+      "cash": 1359261,
+      "net": 4901386,
       "dream": false,
       "rewardCoversDream": false,
       "empire": true,
       "firstTrackAge": 20,
       "trackPoints": 46,
-      "digest": "6903231080e6d110de414261190d02c9eac5f08bf8a2676f0aac2d9280a437d8",
+      "digest": "feea6bdefbe2de022646d8426f31ad249adbf97a9a21e6395f16e4402e79caf5",
       "tradeCount": 2
     },
     {
@@ -10967,14 +10975,14 @@
       "upkeep": 3,
       "reward": 0,
       "ftAt": null,
-      "cash": 499719,
-      "net": 693219,
+      "cash": 499575,
+      "net": 693075,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "67f772bf503f0619da6f8c7c5a42da9932ffa2e9a554e5f02b3cdd815caf4e6f",
+      "digest": "c5b479021ae6088f7b89814bcb5781fae30ad6ccd65fbd258712a943806970a2",
       "tradeCount": 0
     },
     {
@@ -11027,14 +11035,14 @@
       "upkeep": 6,
       "reward": 0,
       "ftAt": null,
-      "cash": 203612,
-      "net": 719612,
+      "cash": 203468,
+      "net": 719468,
       "dream": false,
       "rewardCoversDream": false,
       "empire": false,
       "firstTrackAge": 20,
       "trackPoints": 51,
-      "digest": "65c76ad100551dc95204009e4e784ae3a95b34ef264ac850874e10cde7967362",
+      "digest": "5912a43c291ad3dffc7b75e6ea2480dd7734c4482c67f20bbcf5901b3084df50",
       "tradeCount": 1
     },
     {
@@ -14028,19 +14036,19 @@
     }
   ],
   "verification": {
-    "verifiedAt": "2026-12-26",
-    "codeBaseline": "source-sha256",
-    "parentCommit": "4d85ad7",
-    "ageEnd": 70,
-    "command": "node tools/audit-balance.js --out /tmp/cashflow-r3-current.json",
-    "sha256": {
+    "date": "2026-12-26",
+    "parentCommit": "e18ebee",
+    "sourceId": "round4-worktree",
+    "endAge": 70,
+    "command": "node tools/audit-balance.js --out /tmp/cashflow-balance.json",
+    "fileSha256": {
       "js/data-careers.js": "84018a0bad3e86ad9a0154ec6e3a929b7b6cb170838804f78124dcd503cc674c",
       "js/data-board.js": "0a0cb46368e5411c05a74b9e287409dcbf23c09187c8def59b76004177456b65",
       "js/data-cards-101.js": "732a4c7d80083418ccc09bf7a23143ee8a094a9a71d005a5298f30676d9e9988",
       "js/data-cards-202.js": "bf654c1d2fc334573aa89d7ba1dfb47966e79a654cbf3ec714ec77a1c4009fa1",
-      "js/engine.js": "6ae08c2b064db19eff51b2b68ad1106842be1fc518d13b721bc8c2ad663ec4bd",
-      "js/engine-actions.js": "d7cece2671d105d92715d4395a5a035f31c9de80c441b516f7bd016b023d7ecf",
-      "tools/audit-balance.js": "a4269f8bca528c0ae948208a9591a61d7ce3b6403b68fcedcaaf154fb9042e34"
+      "js/engine.js": "e02682f726217c3f8f3d0134e108144d4a76236cdd0cc37dc2d203294c96a636",
+      "js/engine-actions.js": "30e15c8d4311e56080bea17be62c160e32325e012059b03f5f9dd7967bb2bf14",
+      "tools/audit-balance.js": "f6e1f063aad98d16f913d72aebc983e7a2893094364e9c066a02ce7898a3d845"
     }
   }
 }

@@ -47,6 +47,9 @@ function outcomeOf(g, p){
           : '本局已按破产规则清算并退出。请结合退出前的缺口与交易记录核对原因，清算后的余额不代表当时的财务状态。')
     };
   }
+  if(g.over && Array.isArray(g.tiedWinners) && g.tiedWinners.length > 1 && g.tiedWinners.includes(p.id)){
+    return { key:'win', ico:'🏆', title:'并列获胜', tone:'good', desc:'你按终龄净资产与对手并列第一（保留全部并列获胜记录）。' };
+  }
   if(g.over && g.winner === p.id){
     return { key:'win', ico:'🏆', title:'获胜', tone:'good', desc:'你达成了本局的获胜条件，率先完成财富目标。' };
   }
@@ -465,11 +468,14 @@ function analyzeAll(g){
       out: outcomeOf(g, p),
       cls: classDetail(g, p, m),
       rankNetWorth: E.rankNetWorth ? E.rankNetWorth(g, p) : m.nw,
-      rank: ranked.findIndex(x=> x.id === p.id) + 1
+      rank: E.rankPosition ? E.rankPosition(g, p, g.players) : (ranked.findIndex(x=> x.id === p.id) + 1)
     };
   });
 }
 function metaOf(g){
+  const tiedNames = (Array.isArray(g.tiedWinners) && g.tiedWinners.length > 1)
+    ? g.tiedWinners.map(id=>g.players[id] ? g.players[id].name : null).filter(Boolean)
+    : null;
   return {
     rule: g.rule,
     mode: E.modeLabel(g),
@@ -479,6 +485,7 @@ function metaOf(g){
     players: g.players.length,
     over: !!g.over,
     winner: (g.winner != null && g.players[g.winner]) ? g.players[g.winner].name : null,
+    tiedWinners: tiedNames,
     winReason: g.winReason || '',
     exportedAt: dateText()
   };
@@ -521,7 +528,7 @@ function exportMarkdown(g){
   L.push(`| 游戏模式 | ${meta.mode}${meta.age != null ? `（${meta.age} 岁 / 共到 ${meta.endAge} 岁）` : ''} |`);
   L.push(`| 进行到 | 第 ${meta.round} 轮${meta.age != null ? ` · ${meta.age} 岁` : ''}${meta.over ? '（本局已结束）' : '（对局进行中）'} |`);
   L.push(`| 参与者 | ${meta.players} 人 |`);
-  L.push(`| 本局结果 | ${meta.winner ? `🏆 ${meta.winner} 获胜` : (meta.over ? '无人获胜（全部出局）' : '进行中')}${meta.winReason ? ` —— ${mdCell(meta.winReason)}` : ''} |`);
+  L.push(`| 本局结果 | ${meta.tiedWinners && meta.tiedWinners.length > 1 ? `🏆 ${meta.tiedWinners.join('、')} 并列获胜（代表：${meta.winner}）` : (meta.winner ? `🏆 ${meta.winner} 获胜` : (meta.over ? '无人获胜（全部出局）' : '进行中'))}${meta.winReason ? ` —— ${mdCell(meta.winReason)}` : ''} |`);
   L.push('');
 
   all.forEach((a, i)=>{
@@ -733,7 +740,7 @@ function reportHTML(g, pid){
   const plan = planOf(g, p, m);
 
   const ranked = E.rankPlayers ? E.rankPlayers(g) : g.players.slice().sort((a, b)=> E.netWorth(b) - E.netWorth(a));
-  const rank = ranked.findIndex(x=>x.id === p.id) + 1;
+  const rank = E.rankPosition ? E.rankPosition(g, p, g.players) : (ranked.findIndex(x=>x.id === p.id) + 1);
   const toneColor = TONE[out.tone] || 'var(--accent)';
   const gradeColor = sc.total >= 72 ? 'var(--green)' : sc.total >= 45 ? 'var(--orange)' : 'var(--red)';
   const passive = m.out ? m.peakPassive : m.f.passive;

@@ -8,9 +8,11 @@ function game(){
   const g=E.newGame({rule:'101',mode:'solo',count:1,seed:42}),p=g.players[0];
   Object.keys(p.assets).forEach(k=>p.assets[k]=[]);p.cash=100000;p.energy=100;
   for(const card of [c.DECK_SMALL.find(x=>x.id==='sm9'),c.DECK_BIG.find(x=>x.id==='bg12')])assert(A.buyDeal(g,card).ok);
-  E.setPending(g,{type:'market',card:{id:'mk15',kind:'savings',rate:1.05}});return g;
+  E.setPending(g,{type:'market',card:{id:'mk15',kind:'savings',rate:1.05}});
+  g.pending.impact=A.marketImpact(g,g.pending.card);
+  return g;
 }
-function options(g){return A.marketOptions(g,g.pending.card);}
+function options(g){return A.marketOptions(g,g.pending.card,g.pending.impact);}
 function rejectsUnchanged(g,opt){const before=JSON.stringify(g),r=A.marketSell(g,opt);assert.equal(r.ok,false);assert(r.msg);assert.equal(JSON.stringify(g),before);}
 let n=0;function test(name,fn){fn();console.log('✅ '+name);n++;}
 test('缺少编号的旧选项不能将两种产品都按第一种金额兑付',()=>{
@@ -47,6 +49,7 @@ test('恢复旧行情丢弃旧下标选项，按历史实际本金计算，不�
   let g=game();g.players[0].assets.savings[1].cost=20000;
   g.pending.impact={options:[{kind:'savings',pid:0,ix:0,price:11340}],forced:[]};
   g=JSON.parse(JSON.stringify(g));E.migrateTime(g);
+  g.pending.impact=A.marketImpact(g,g.pending.card);
   let opts=options(g);assert.equal(opts[1].price,21000);assert(A.marketSell(g,opts[0]).ok);
   const cash=g.players[0].cash;g=JSON.parse(JSON.stringify(g));E.migrateTime(g);
   assert.equal(g.players[0].cash,cash);assert.equal(options(g).length,1);assert(A.marketSell(g,options(g)[0]).ok);

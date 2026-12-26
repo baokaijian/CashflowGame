@@ -69,6 +69,7 @@ function validate(data){
   requireValue(g.timeVersion==null||[1,2].includes(g.timeVersion),'时间规则版本不支持');
   requireValue(typeof data.rolled==='boolean'&&typeof g.over==='boolean','行动状态无效');
   requireValue(g.winner==null||integer(g.winner,0,g.players.length-1),'获胜玩家无效');
+  if(g.tiedWinners!=null) requireValue(Array.isArray(g.tiedWinners)&&g.tiedWinners.every(v=>integer(v,0,g.players.length-1)),'并列获胜列表无效');
   requireValue(Array.isArray(g.log)&&Array.isArray(g.lastDice)&&Array.isArray(g.lastPath),'对局记录无效');
   g.log.forEach(x=>{
     requireValue(obj(x)&&typeof x.text==='string','日志记录无效');
@@ -192,6 +193,7 @@ function prepare(text){
   let data;try{data=JSON.parse(text);}catch(e){throw new Error('存档不是有效的 JSON 文件');}
   cleanTree(data);validate(data);
   stripTransientPending(data.g.pending, 0);
+  if(E.rotateSessionToken) E.rotateSessionToken(data.g);
   const priorRepairs=data.g.recovery?data.g.recovery.entries.length:0;
   E.restoreRandom(data.g);E.migrateTime(data.g);
   data.g.players.forEach(p=>ASSETS.forEach(kind=>p.assets[kind].forEach(item=>E.holdingId(data.g,item))));

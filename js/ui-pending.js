@@ -279,14 +279,32 @@ function showPropertyMarket(g,p,P){
       <p class="hint">你的现金 ${money(p.cash)} · 精力 ${Math.round(p.energy)}。买入后租金沿用该房产记录，融资利息按本次余额计算。</p>
     </div>
     ${foot('<button class="btn btn--text" data-back>返回投资方向</button><button class="btn btn--tonal" data-loan>先贷款</button>')}`,
-    {onMount(m){
-      $('[data-back]',m).onclick=()=>{delete P.propertyMarket;showPending();};
-      $('[data-loan]',m).onclick=()=>{U.closeModal();window.UiGame.onMenu('loan');};
+    {onMount(m, token){
+      let submitted = false;
+      $('[data-back]',m).onclick=()=>{
+        if(submitted || !U.isModalActive(token) || !m.isConnected || G().g !== g || g.pending !== P) return;
+        delete P.propertyMarket;
+        showPending();
+        window.UiGame.saveState();
+      };
+      $('[data-loan]',m).onclick=()=>{
+        if(submitted || !U.isModalActive(token) || !m.isConnected || G().g !== g || g.pending !== P) return;
+        U.closeModal();
+        window.UiGame.onMenu('loan');
+      };
       $$('[data-buy-listing]',m).forEach(b=>b.onclick=()=>{
-        if(!activeInvestment(g,P,m))return;
+        if(submitted || b.disabled || !b.isConnected || !U.isModalActive(token) || !activeInvestment(g,P,m,token) || !P.propertyMarket) return;
         const plan=plans.find(x=>x.listingId===b.dataset.buyListing);
+        if(!plan) return;
+        submitted = true; b.disabled = true;
         const r=A.buyPropertyListing(g,plan.listingId,plan);
-        if(!r.ok){U.toast(r.msg||'承接失败，请刷新后重试','err');showPropertyMarket(g,p,P);return;}
+        if(!r.ok){
+          submitted = false; b.disabled = false;
+          U.toast(r.msg||'承接失败，请刷新后重试','err');
+          showPropertyMarket(g,p,P);
+          return;
+        }
+        delete P.propertyMarket;
         finishInvestment(g,p,P);
         window.UiGame.renderAll();U.toast('承接成功，房产编号与历史已保留','ok');checkEscapePrompt(g,p);
       });
@@ -342,7 +360,7 @@ function showDealCard(g, p, card, P){
     <div class="rowlist" id="jointRows">
       ${jointOthers.length ? jointOthers.map(o=>`<div class="rowlist__row">
         <span><input type="checkbox" data-jp="${o.id}"> ${o.icon} ${esc(o.name)}${maskOpp(o.id) ? '' : `（现金 ${money(o.cash)}）`}</span>
-        <input type="number" class="textfield" style="width:120px;padding:6px 8px" data-jamt="${o.id}" value="0" step="1000" min="0">
+        <input type="number" class="textfield" style="width:120px;padding:6px 8px" data-jamt="${o.id}" value="0" step="1" min="0">
       </div>`).join('') : '<p class="muted">当前没有可参与合购的其他玩家（休养 / 暂停或已终龄玩家不可出资）。</p>'}
       <div class="rowlist__row"><span>你需出资</span><b id="jointMine">${money(card.dp)}</b></div>
     </div>`) : '';
@@ -540,7 +558,7 @@ function checkEscapePrompt(g, p){
 }
 
 /* ------------------------------ 市场行情 ------------------------------ */
-function showMarket(g, p, P, viewerPidArg){
+function showMarket(g, p, P, viewerPidArg, completedViewerName){
   if(g.over){ U.closeModal(); return; }
   if(!E.isMarketImpactApplied(g, P, P.card)) P.impact = A.marketImpact(g, P.card);
   if(!P.quoteRecorded){A.applyMarketQuote(g,P.card);P.quoteRecorded=true;}
@@ -549,16 +567,24 @@ function showMarket(g, p, P, viewerPidArg){
     window.UiGame.renderAll();window.UiGame.saveState();
     return showPending();
   }
-  if(viewerPidArg !== undefined){
-    Handover.game = g; Handover.pending = P; Handover.viewerPid = viewerPidArg; Handover.debtId = null;
+  const hideOpp = !!(U.Setup && U.Setup.showAll === false && !g.over);
+  const curId = E.current(g).id;
+  let neutralHandover = false;
+  let finishedName = completedViewerName || '';
+  if(viewerPidArg === 'neutral'){
+    clearHandover();
+    neutralHandover = true;
+  } else if(viewerPidArg !== undefined){
+    if(viewerPidArg == null){
+      clearHandover();
+    } else {
+      Handover.game = g; Handover.pending = P; Handover.viewerPid = viewerPidArg; Handover.debtId = null;
+    }
   } else if(Handover.game !== g || Handover.pending !== P){
     clearHandover();
   }
-  const activeViewer = (Handover.game === g && Handover.pending === P) ? Handover.viewerPid : null;
-  const hideOpp = !!(U.Setup && U.Setup.showAll === false && !g.over);
-  const curId = E.current(g).id;
-  const viewerId = hideOpp ? (activeViewer != null ? activeViewer : curId) : null;
-  const viewerPlayer = viewerId != null ? g.players[viewerId] : p;
+  let activeViewer = (!neutralHandover && Handover.game === g && Handover.pending === P) ? Handover.viewerPid : null;
+  let viewerId = hideOpp ? (neutralHandover ? null : (activeViewer != null ? activeViewer : curId)) : null;
 
   const card = P.card, opt = A.marketOptions(g, card, P.impact);
   P.impact.options = opt;
@@ -567,22 +593,36 @@ function showMarket(g, p, P, viewerPidArg){
   const bizLimit = A.marketBusinessLimit(card);
   const blockedInfoMap = (P.impact.disaster && P.impact.disaster.blockedInfo) || {};
   const blockedEntries = Object.values(blockedInfoMap);
+
+  const optVisibleToViewer = (o, vid) => {
+    if(!hideOpp) return true;
+    if(vid == null) return false;
+    if(card.kind === 'disaster' && Array.isArray(o.owners)) return o.owners.includes(vid);
+    return o.pid === vid;
+  };
+  /* 对手接手后若已无任何可操作项目（例如卖出了最后一家企业），立即自动撤销临时授权并切换至中性交接页，绝不再显示其现金与上一屏。 */
+  if(hideOpp && activeViewer != null && activeViewer !== curId){
+    const remainForViewer = opt.filter(o=>optVisibleToViewer(o, activeViewer));
+    if(remainForViewer.length === 0){
+      finishedName = (g.players[activeViewer] && g.players[activeViewer].name) || finishedName;
+      clearHandover();
+      activeViewer = null;
+      viewerId = null;
+      neutralHandover = true;
+    }
+  }
+  const viewerPlayer = (!neutralHandover && viewerId != null) ? g.players[viewerId] : (neutralHandover ? null : p);
   const visibleBlockedReasons = hideOpp
-    ? blockedEntries.filter(info=>Array.isArray(info.owners) && info.owners.includes(viewerId)).map(info=>info.reason)
+    ? (viewerId == null ? [] : blockedEntries.filter(info=>Array.isArray(info.owners) && info.owners.includes(viewerId)).map(info=>info.reason))
     : blockedEntries.map(info=>info.reason);
-  const hasHiddenBlocked = hideOpp && blockedEntries.some(info=>!Array.isArray(info.owners) || !info.owners.includes(viewerId));
+  const hasHiddenBlocked = hideOpp && blockedEntries.some(info=>viewerId == null || !Array.isArray(info.owners) || !info.owners.includes(viewerId));
   const exemptions = (P.impact.disaster && P.impact.disaster.exemptions) ? Object.values(P.impact.disaster.exemptions) : [];
 
-  const optVisibleToViewer = o => {
-    if(!hideOpp) return true;
-    if(card.kind === 'disaster' && Array.isArray(o.owners)) return o.owners.includes(viewerId);
-    return o.pid === viewerId;
-  };
-  const visibleOpts = opt.filter(optVisibleToViewer);
+  const visibleOpts = opt.filter(o=>optVisibleToViewer(o, viewerId));
   const hiddenByPid = new Map();
   if(hideOpp){
     opt.forEach(o=>{
-      if(optVisibleToViewer(o)) return;
+      if(optVisibleToViewer(o, viewerId)) return;
       const targetPids = (card.kind === 'disaster' && Array.isArray(o.owners) && o.owners.length) ? o.owners : [o.pid];
       targetPids.forEach(tpid=>{
         if(tpid === viewerId) return;
@@ -593,7 +633,7 @@ function showMarket(g, p, P, viewerPidArg){
     });
   }
   const forcedRows = forced.map(x=>{
-    const maskedForced = hideOpp && x.pid !== viewerId;
+    const maskedForced = hideOpp && (viewerId == null || x.pid !== viewerId);
     const label = maskedForced ? `${x.who} 触发融券强制平仓（明细已隐藏）` : x.text;
     return `<div class="rowlist__row"><span>${esc(label)}</span><b class="${maskedForced?'muted':(x.good?'pos':'neg')}">${maskedForced?'已隐藏':(x.good?'获利':'亏损')}</b></div>`;
   }).join('');
@@ -609,12 +649,14 @@ function showMarket(g, p, P, viewerPidArg){
       <button class="btn btn--s btn--tonal" data-reveal-opponent="${pid}">${pid === curId ? `交回 ${esc(pl ? pl.name : '')}` : '交由本人查看并操作'}</button>
     </div>`;
   }).join('');
+  const needsReturnBtn = hideOpp && (neutralHandover || activeViewer != null);
   U.openModal(`
-    <div class="modal__head"><h3>📈 市场行情${hideOpp && activeViewer != null && viewerPlayer ? ` · ${esc(viewerPlayer.name)}接手` : ''}</h3></div>
+    <div class="modal__head"><h3>📈 市场行情${neutralHandover ? ' · 设备交接中' : (hideOpp && activeViewer != null && viewerPlayer ? ` · ${esc(viewerPlayer.name)}接手` : '')}</h3></div>
     <div class="modal__body">
       ${P.returnOpportunity?opportunityProgress(P.returnOpportunity):''}
       ${face('market', card)}
       ${P.impact.note?`<p class="hint">${esc(P.impact.note)}</p>`:''}
+      ${neutralHandover ? `<p class="hint" data-neutral-handover>🔒 ${finishedName ? `<b>${esc(finishedName)}</b> 本轮市场操作已完成，已自动隐藏其余额与明细。` : '已撤销对手临时查看权限并隐藏其财务明细。'}请将设备交由下一位有待办的玩家，或交回 <b>${esc(p.name)}</b> 继续。</p>` : ''}
       ${!doneCheck.ok && doneCheck.missing && doneCheck.missing.length?`<p class="hint neg" data-disaster-required>⚠️ 灾害损失必须处理：<b>${doneCheck.missing.map(x=>esc(x.name)).join('、')}</b> 须各选择 1 处受灾资产确认损失后，才能完成市场结算。</p>`:''}
       ${visibleBlockedReasons.length?`<p class="hint" data-disaster-constraint>约束说明：${esc(visibleBlockedReasons[0])}</p>`:(hasHiddenBlocked?`<p class="hint" data-disaster-constraint-masked>共有产权约束提示：部分受灾玩家的可选范围受共有规则限制，请交由本人查看后确认。</p>`:'')}
       ${exemptions.length?`<p class="hint" data-disaster-exemption>共有互斥豁免：${exemptions.map(x=>`${esc(x.name)}（${esc(x.reason)}）`).join('；')}</p>`:''}
@@ -622,17 +664,22 @@ function showMarket(g, p, P, viewerPidArg){
       ${forced.length?`<div class="sec"><div class="sec__title">强制平仓结算</div>
         <div class="rowlist">${forcedRows}</div></div>`:''}
       ${(visibleOpts.length || hiddenRows)?`
-        <div class="sec__title">市场交易（${hideOpp && viewerPlayer ? `当前视图：${esc(viewerPlayer.name)}` : '所有符合条件的玩家均可操作'}）</div>
+        <div class="sec__title">市场交易（${neutralHandover ? '当前视图：中性交接页' : (hideOpp && viewerPlayer ? `当前视图：${esc(viewerPlayer.name)}` : '所有符合条件的玩家均可操作')}）</div>
         <div class="rowlist">
           ${visibleOpts.map(renderOptRow).join('')}
           ${hiddenRows}
-        </div>
-        ${hideOpp && activeViewer != null ? `<p class="hint" style="margin-top:6px"><button class="btn btn--s btn--text" data-hide-opponents>交回 ${esc(p.name)} 并隐藏对手明细</button></p>` : ''}`:`<p class="muted">${card.kind==='disaster'?'所有受影响玩家的灾害损失已处理完毕（或无人持有受灾类型资产）。':isFinite(bizLimit)&&P.impact.used&&Object.keys(P.impact.used).length?'本次并购名额已用完或无更多可售经营项目。':'本轮没有可交易的资产。'}</p>`}
-      <div class="sec__total" style="margin-top:12px"><span>${hideOpp && activeViewer != null && viewerPlayer ? `${esc(viewerPlayer.name)} 的现金` : '你的现金'}</span><span class="money">${money((viewerPlayer || p).cash)}</span></div>
+        </div>`:`<p class="muted">${card.kind==='disaster'?'所有受影响玩家的灾害损失已处理完毕（或无人持有受灾类型资产）。':isFinite(bizLimit)&&P.impact.used&&Object.keys(P.impact.used).length?'本次并购名额已用完或无更多可售经营项目。':'本轮没有可交易的资产。'}</p>`}
+      ${needsReturnBtn ? `<p class="hint" style="margin-top:8px"><button class="btn btn--s btn--tonal" data-hide-opponents>交回 ${esc(p.name)} 并隐藏对手明细</button></p>` : ''}
+      ${neutralHandover ? `<div class="sec__total" style="margin-top:12px"><span>当前视图</span><span class="muted">设备交接中（已隐藏对手余额）</span></div>` : `<div class="sec__total" style="margin-top:12px"><span>${hideOpp && activeViewer != null && viewerPlayer ? `${esc(viewerPlayer.name)} 的现金` : '你的现金'}</span><span class="money">${money((viewerPlayer || p).cash)}</span></div>`}
       <p class="hint">提示：行情卡对所有玩家的同类资产同时生效，可按顺序为每位玩家操作。</p>
     </div>
     ${foot(`${P.returnOpportunity&&!P.returnOpportunity.flow.decision?'<button class="btn btn--tonal" data-market-back>返回投资，行情稍后处理</button>':''}<button class="btn btn--primary" data-ok ${doneCheck.ok?'':'disabled'}>${doneCheck.ok?'完成市场结算':'请先选择受灾资产'}</button>`)}`,
-    { onMount(m, token){
+    { onDismiss: (hideOpp && (activeViewer != null || neutralHandover)) ? ()=>{
+        clearHandover();
+        showMarket(g, p, P, null);
+        U.toast('已撤销临时交接授权并隐藏对手财务明细', 'info');
+      } : null,
+      onMount(m, token){
       $$('[data-reveal-opponent]',m).forEach(b=>b.onclick=()=>{
         if(!U.isModalActive(token) || G().g !== g || g.pending !== P) return;
         const targetPid = +b.dataset.revealOpponent;
@@ -641,6 +688,7 @@ function showMarket(g, p, P, viewerPidArg){
       const hideBtn = $('[data-hide-opponents]',m);
       if(hideBtn) hideBtn.onclick = ()=>{
         if(!U.isModalActive(token) || G().g !== g || g.pending !== P) return;
+        clearHandover();
         showMarket(g, p, P, null);
       };
       $$('[data-sell]',m).forEach(b=>b.onclick=()=>{
@@ -655,7 +703,18 @@ function showMarket(g, p, P, viewerPidArg){
           return U.toast(r.msg || '操作失败，本次未执行交易。', 'err');
         }
         window.UiGame.renderAll();
-        showMarket(g, p, P, activeViewer);
+        if(hideOpp && activeViewer != null && activeViewer !== curId){
+          const afterOpts = A.marketOptions(g, card, P.impact);
+          const leftForViewer = afterOpts.filter(x=>optVisibleToViewer(x, activeViewer));
+          if(leftForViewer.length === 0){
+            const doneName = (g.players[activeViewer] && g.players[activeViewer].name) || '';
+            showMarket(g, p, P, 'neutral', doneName);
+          } else {
+            showMarket(g, p, P, activeViewer);
+          }
+        } else {
+          showMarket(g, p, P, activeViewer);
+        }
         window.UiGame.saveState();
         if(o.kind==='savings') U.toast(`已兑付 ${esc(r.label)}，到账 ${money(r.proceeds)}`, 'ok');
       });
@@ -818,7 +877,12 @@ function showDeficit(g, p, P){
       <button class="btn btn--primary" data-ok ${enough?'':'disabled'}>
         ${enough ? (isDebt ? `支付缺口 ${money(amount)}` : `动用储蓄补上 ${money(amount)}`) : `还差 ${money(amount - p.cash)}`}</button>
     `)}`,
-    { onMount(m, token){
+    { onDismiss: isHandoverConfirmed ? ()=>{
+        clearHandover();
+        showDeficit(g, p, P);
+        U.toast('已撤销临时交接授权并隐藏对手财务明细', 'info');
+      } : null,
+      onMount(m, token){
       let submitted = false;
       const okBtn = $('[data-ok]',m);
       okBtn.onclick = ()=>{
@@ -1112,9 +1176,9 @@ function showFTEvent(g, p, P){
       let submitted = false;
       const okBtn = $('[data-ok]',m);
       okBtn.onclick = ()=>{
-        if(submitted || okBtn.disabled || !U.isModalActive(token) || !m.isConnected || G().g !== g || g.pending !== P) return;
+        if(submitted || okBtn.disabled || !okBtn.isConnected || !U.isModalActive(token) || !m.isConnected || G().g !== g || g.pending !== P) return;
         submitted = true; okBtn.disabled = true;
-        const r = A.ftEvent(g, P.key, amount);
+        const r = A.ftEvent(g, P.key, amount, { pendingId: P.pendingId, sessionToken: E.sessionToken(g) });
         if(!r.ok){ submitted = false; okBtn.disabled = false; return U.toast(r.msg, 'err'); }
         finishTurnAction();
       };

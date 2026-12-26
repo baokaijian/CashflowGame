@@ -907,7 +907,23 @@ function capitalProperty(item){
   if(typeof item.capital==='boolean') return item.capital;
   return [...(window.DECK_CAPGAIN||[]),...(window.DECK_CASHFLOW||[])].some(c=>c.capital && c.nm===assetName(item));
 }
-function registerProperty(g, p, item, propertyId){
+function splitInt(totalInt, weights){
+  const sumW = weights.reduce((s, w)=>s + w, 0);
+  if(!sumW || totalInt === 0) return weights.map(()=>0);
+  const sign = totalInt < 0 ? -1 : 1;
+  const absTotal = Math.abs(Math.round(totalInt));
+  const items = weights.map((w, i)=>{
+    const raw = absTotal * w / sumW;
+    const fl = Math.floor(raw);
+    return { i, fl, rem: raw - fl };
+  });
+  let rem = absTotal - items.reduce((s, x)=>s + x.fl, 0);
+  items.slice().sort((a, b)=>(b.rem - a.rem) || (a.i - b.i)).forEach(x=>{
+    if(rem > 0){ x.fl++; rem--; }
+  });
+  return items.map(x=>sign * x.fl);
+}
+function registerProperty(g, p, item, propertyId, wholeSpec){
   stampOperation('realEstate',item);
   const m=assetMarket(g), share=holdingShare(item);
   if(!item.propertyId){
@@ -924,13 +940,63 @@ function registerProperty(g, p, item, propertyId){
   item.capital=capitalProperty(item);
   if(item.capital){item.rent=0;item.cf=0;}
   if(!m.properties[item.propertyId]){
-    const whole=share>0 ? Math.round(assetBookOf('realEstate',item)/share) : 0;
+    let whole, wholeRent, downRate, legacyIncomplete = false, inferredFromPartial = false;
+    if(wholeSpec && Number.isFinite(wholeSpec.wholeCost)){
+      whole = Math.round(wholeSpec.wholeCost);
+      wholeRent = (item.capital || wholeSpec.capital) ? 0 : Math.max(0, Math.round(numOr(wholeSpec.rent)));
+      downRate = whole > 0 && Number.isFinite(wholeSpec.wholeDp) ? Math.max(0, Math.min(1, wholeSpec.wholeDp / whole)) : 1;
+    } else {
+      const sameHoldings = g.players.flatMap(pl=>(pl.assets.realEstate||[]).filter(r=>r.propertyId===item.propertyId));
+      const shareSum = sameHoldings.reduce((s, r)=>s + holdingShare(r), 0);
+      if(sameHoldings.length > 1 && Math.abs(shareSum - 1) < 1e-6){
+        whole = Math.round(sameHoldings.reduce((s, r)=>s + assetBookOf('realEstate', r), 0));
+        wholeRent = item.capital ? 0 : Math.max(0, Math.round(sameHoldings.reduce((s, r)=>s + numOrDef(r.rent, numOr(r.cf) + projectDebt(r) * numOrDef(r.financingRate, item.financingRate)), 0)));
+        const dpSum = sameHoldings.reduce((s, r)=>s + numOr(r.dp), 0);
+        downRate = whole > 0 ? Math.max(0, Math.min(1, dpSum / whole)) : 1;
+      } else if(Math.abs(share - 1) < 1e-6 || (item.orgContract && share >= 0.1)){
+        whole = share > 0 ? Math.round(assetBookOf('realEstate', item) / share) : 0;
+        wholeRent = item.capital ? 0 : (share > 0 ? Math.round(numOrDef(item.rent, numOr(item.cf) + item.projectDebt * item.financingRate) / share) : 0);
+        downRate = whole > 0 && share > 0 ? Math.max(0, Math.min(1, numOr(item.dp) / (whole * share))) : 1;
+      } else if(!item.legacyAsset && share >= 0.05 && (item.capital || numOrDef(item.rent, numOr(item.cf) + item.projectDebt * item.financingRate) > 0)){
+        inferredFromPartial = true;
+        whole = Math.round(assetBookOf('realEstate', item) / share);
+        wholeRent = item.capital ? 0 : Math.round(numOrDef(item.rent, numOr(item.cf) + item.projectDebt * item.financingRate) / share);
+        downRate = whole > 0 ? Math.max(0, Math.min(1, numOr(item.dp) / (whole * share))) : 1;
+      } else {
+        /* 信息不足的旧档不完整份额：不从已取整的小份额盲推整套价与租金 */
+        legacyIncomplete = true;
+        whole = null;
+        wholeRent = null;
+        downRate = assetBookOf('realEstate', item) > 0 ? Math.max(0, Math.min(1, numOr(item.dp) / assetBookOf('realEstate', item))) : 1;
+      }
+    }
     m.properties[item.propertyId]={id:item.propertyId,nm:assetName(item),referencePrice:whole,
+      wholeCost:whole, wholeDp:whole!=null ? Math.round(whole * downRate) : null,
       referenceIndex:item.legacyAsset ? 1 : marketIndex(g,'realEstate'),
       referenceRevision:m.next,
-      rent:share>0 ? Math.round(numOrDef(item.rent,numOr(item.cf)+item.projectDebt*item.financingRate)/share) : 0,
-      downRate:whole>0 && share>0 ? numOr(item.dp)/(whole*share) : 1,
+      rent:wholeRent,
+      downRate,
+      legacyIncomplete,
+      inferredFromPartial,
       operating:Object.assign({},item.operating),createdAge:ageOf(g,p)-numOr(item.heldYears),history:[]};
+  } else {
+    const existing = m.properties[item.propertyId];
+    if(existing && (existing.legacyIncomplete || existing.inferredFromPartial)){
+      const sameHoldings = g.players.flatMap(pl=>(pl.assets.realEstate||[]).filter(r=>r.propertyId===existing.id));
+      const shareSum = sameHoldings.reduce((s, r)=>s + holdingShare(r), 0);
+      if(sameHoldings.length > 1 && Math.abs(shareSum - 1) < 1e-6){
+        const whole = Math.round(sameHoldings.reduce((s, r)=>s + assetBookOf('realEstate', r), 0));
+        const wholeRent = item.capital ? 0 : Math.max(0, Math.round(sameHoldings.reduce((s, r)=>s + numOrDef(r.rent, numOr(r.cf) + projectDebt(r) * numOrDef(r.financingRate, item.financingRate)), 0)));
+        const dpSum = sameHoldings.reduce((s, r)=>s + numOr(r.dp), 0);
+        existing.referencePrice = whole;
+        existing.wholeCost = whole;
+        existing.wholeDp = dpSum;
+        existing.rent = wholeRent;
+        existing.downRate = whole > 0 ? Math.max(0, Math.min(1, dpSum / whole)) : 1;
+        existing.legacyIncomplete = false;
+        existing.inferredFromPartial = false;
+      }
+    }
   }
   const prop=m.properties[item.propertyId];
   prop.capital=item.capital;
@@ -948,8 +1014,11 @@ function propertyValue(g, item){
   const prop=g.assetMarket && g.assetMarket.properties[item.propertyId];
   const latest=quoteOf(g,'realEstate',item);
   const quote=latest && (!prop || latest.revision>prop.referenceRevision) ? latest : null;
+  if(prop && prop.legacyIncomplete && !quote){
+    return Math.max(0, Math.round(assetBookOf('realEstate',item) * marketIndex(g,'realEstate') / Math.max(prop.referenceIndex || 1, 0.01)));
+  }
   // 同类型行情更新参考估值；实际成交报价另行锁定，刷新面板不会改价。
-  const price=quote ? quote.price : prop ? prop.referencePrice : assetBookOf('realEstate',item)/Math.max(holdingShare(item),1e-9);
+  const price=quote ? quote.price : (prop && prop.referencePrice!=null) ? prop.referencePrice : assetBookOf('realEstate',item)/Math.max(holdingShare(item),1e-9);
   const base=quote ? quote.index : prop ? prop.referenceIndex : 1;
   return Math.max(0,Math.round(price * marketIndex(g,'realEstate') / Math.max(base,0.01) * holdingShare(item)));
 }
@@ -971,7 +1040,7 @@ function recordPropertySale(g,p,item,plan,wholePrice,reason,relist=true){
 }
 function listingPlan(g,listing){
   const prop=assetMarket(g).properties[listing.propertyId];
-  if(!prop || listing.status!=='listed' || numOr(g.turnNo)<listing.availableTurn) return null;
+  if(!prop || prop.legacyIncomplete || listing.status!=='listed' || numOr(g.turnNo)<listing.availableTurn) return null;
   const sample={nm:prop.nm,propertyId:prop.id,share:listing.share,cost:prop.referencePrice*listing.share};
   const cost=propertyValue(g,sample), down=Math.max(0,Math.min(1,prop.downRate));
   const dp=Math.round(cost*down),debt=cost-dp,fee=Math.round(cost*Math.max(0,numOr(assetMarket(g).feeRate)));
@@ -1604,6 +1673,7 @@ function newPlayer(i, name, job, color, icon){
 
 /* ------------------------------ 开局 ------------------------------ */
 let gameSeq = 0;
+const sessionTokens = new WeakMap();
 function randomEntropy(){
   try{
     if(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'){
@@ -1619,6 +1689,18 @@ function randomEntropy(){
 }
 function makeGameId(prefix){
   return `${prefix || 'g'}_${++gameSeq}_${randomEntropy()}`;
+}
+function sessionToken(g){
+  if(!g || typeof g !== 'object') return '';
+  let tok = sessionTokens.get(g);
+  if(!tok){ tok = makeGameId('st'); sessionTokens.set(g, tok); }
+  return tok;
+}
+function rotateSessionToken(g){
+  if(!g || typeof g !== 'object') return '';
+  const tok = makeGameId('st');
+  sessionTokens.set(g, tok);
+  return tok;
 }
 function isWeakGameId(id){
   return !id || typeof id !== 'string' || /^(g_\d+_\d+|legacy_\d+_\d+|legacy)$/.test(id);
@@ -1805,10 +1887,17 @@ function rankPlayers(g, players){
   return list.sort((a, b)=>{
     const d = rankNetWorth(g, b) - rankNetWorth(g, a);
     if(d !== 0) return d;
-    const cur = netWorth(b) - netWorth(a);
-    if(cur !== 0) return cur;
     return a.id - b.id;
   });
+}
+function rankPosition(g, p, players){
+  const list = players || (g && g.players) || [];
+  const val = rankNetWorth(g, p);
+  let higher = 0;
+  for(const x of list){
+    if(rankNetWorth(g, x) > val) higher++;
+  }
+  return higher + 1;
 }
 function migrateFinalRank(g){
   if(!g || g.mode !== 'age' || !Array.isArray(g.players)) return g;
@@ -2081,7 +2170,7 @@ function endByAge(g){
     const curVal = netWorth(alive[0]);
     const diffNote = curVal !== topVal ? `（受后续市场影响当前账面净资产 ${money(curVal)}）` : '';
     g.winReason = tied.length > 1
-      ? `到达 ${g.endAge} 岁终龄结算，按终龄净资产排名 ${tied.map(x=>x.name).join('、')} 并列第一（均为 ${money(topVal)}），按当前账面净资产与席位顺位由 ${alive[0].name} 胜出${diffNote}`
+      ? `到达 ${g.endAge} 岁终龄结算，按终龄净资产排名 ${tied.map(x=>x.name).join('、')} 并列第一（均为 ${money(topVal)}），按席位顺位由 ${alive[0].name} 作为并列代表${diffNote}`
       : `到达 ${g.endAge} 岁终龄结算，按终龄净资产排名 ${alive[0].name} 以 ${money(topVal)} 位列第一${diffNote}`;
     log(g, `🏁 到达 ${g.endAge} 岁，本局退休结算：${g.winReason}`, 'good', alive[0].name, { pid:alive[0].id, scope:'public' });
   } else {
@@ -3041,6 +3130,10 @@ function checkLastStanding(g){
   }
   /* 仍有存活玩家存在未结清欠款（如同时强平）时，绝不能提前判胜。 */
   if(hasPendingDebts(g)) return;
+  if(isAgeMode(g) && !g.pending && alive.every(p=>p.finished)){
+    isSolo(g) ? endSolo(g) : endByAge(g);
+    return;
+  }
   if(alive.length === 1 && g.players.length > 1 && g.rule === '202'){
     win(g, alive[0], '通过买断与破产机制成为最后的存活者');
   }
@@ -3183,7 +3276,7 @@ window.Engine = {
   log, optionActive, expireOptions, checkBankruptcy, settleNegativeCash, checkLastStanding, win, ftMonthlyIncome: ftMonthly,
   canonicalSymbol, symbolInfo, pendingDebts, hasPendingDebts, pendingDebtFor, queueCashDebt, activatePendingDebt, resolveCashDebt, migrateNegativeCash, actionBlockReason,
   isPaused, isLandRealEstate, matchDisasterAsset, disasterPlan, hasUnresolvedDisaster, isMarketImpactApplied, hasUnappliedMarket, sanitizePendingForOutPlayer,
-  makeGameId, recordFinalRank, rankNetWorth, rankPlayers,
+  makeGameId, sessionToken, rotateSessionToken, splitInt, recordFinalRank, rankNetWorth, rankPlayers, rankPosition,
   RING_LEN, ASSET_KEYS, liquidatableValue, applyPortfolio, deckLeft,
   /* 现金不变式：现金永不为负 */
   SELL_RATE, BANK_RATE, assetLabel, payCash, sellableAssets, sellValue, liquidate, declareBankruptcy,

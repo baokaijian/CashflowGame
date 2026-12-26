@@ -5,7 +5,7 @@ for(const f of ['data-careers','data-board','data-cards-101','data-cards-202','e
 const E=c.Engine,A=c.Act;let n=0;function test(label,fn){fn();n++;console.log('✅ '+label);}
 function game(count=1){const g=E.newGame({rule:'202',mode:count===1?'solo':'age',count,seed:42});g.players.forEach(p=>{for(const k of Object.keys(p.assets))p.assets[k]=[];p.cash=10000000;p.energy=100;});return g;}
 function property(g,p=g.players[0],share=1,propertyId){const re={nm:'租金回归房',cost:200000*share,dp:100000*share,projectDebt:100000*share,financingRate:.006,rent:1000*share,cf:400*share,share};p.assets.realEstate.push(re);E.registerProperty(g,p,re,propertyId);return re;}
-const shock=(g,pct)=>A.marketImpact(g,{kind:'rentDelta',pct});
+const shock=(g,pct)=>{const card={kind:'rentDelta',pct};E.setPending(g,{type:'market',card});const r=A.marketImpact(g,card);E.clearPending(g);return r;};
 function sellRe(g,nm,price){const card={kind:'realestate',prop:nm,price};E.setPending(g,{type:'market',card});g.pending.impact=A.marketImpact(g,card);const r=A.marketSell(g,A.marketOptions(g,card,g.pending.impact)[0]);E.clearPending(g);return r;}
 test('上涨20%只改变毛租金，项目融资及利率不变',()=>{
  const g=game(),r=property(g),cash=g.players[0].cash;shock(g,.2);
@@ -62,7 +62,7 @@ test('旧档可识别纯资本资产及无人持有的实体恢复零租金属�
  p.assets.realEstate=[];delete prop.capital;prop.rent=717;E.migrateTime(g);assert(prop.capital);assert.equal(prop.rent,0);
 });
 test('非法租金比例不改变任何账本或估值，允许合法全额降租',()=>{
- for(const pct of [NaN,Infinity,-1.1]){const g=game();property(g);const before=JSON.stringify(g);shock(g,pct);assert.equal(JSON.stringify(g),before);}
+ for(const pct of [NaN,Infinity,-1.1]){const g=game();property(g);const card={kind:'rentDelta',pct};E.setPending(g,{type:'market',card});const before=JSON.stringify(g);const r=A.marketImpact(g,card);assert.equal(r.applied,false);assert.equal(JSON.stringify(g),before);}
 });
 test('自由圈复盘当前收支与结算、年度走势、导出同源',()=>{
  for(const retired of [false,true]){

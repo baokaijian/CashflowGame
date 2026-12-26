@@ -387,7 +387,8 @@ window.addEventListener('load', function(){
     Object.keys(p.assets).forEach(function(k){p.assets[k]=[];});
     var r={nm:'回归商铺',cost:1000000,dp:300000,cf:1000,rent:3870,share:1,heldYears:4};
     p.assets.realEstate=[r];E.registerProperty(g,p,r);
-    A.marketImpact(g,{kind:'realestate',prop:r.nm,price:1200000});
+    var mN0={kind:'realestate',prop:r.nm,price:1200000};
+    E.setPending(g,{type:'market',card:mN0});A.marketImpact(g,mN0);E.clearPending(g);
     window.UiGame.onMenu('loan');
     ok(q('#modal').textContent.indexOf('减项目融资余额 ¥700,000')>=0 && q('#modal').textContent.indexOf('抵押折算金额 ¥500,000')>=0,'贷款面板按估值扣项目融资，展示真实权益');
     window.UI.closeModal();
@@ -1525,6 +1526,208 @@ window.addEventListener('load', function(){
     var wTxt=q('#modal').textContent;
     ok(g.over&&g.winner===0&&wTxt.indexOf('-¥43,182')>=0&&wTxt.indexOf('-¥236,682')>=0&&wTxt.indexOf('终龄排名净资产')>=0,'终局战绩判甲获胜并清晰区分终龄排名净资产 -¥43,182 与当前账面 -¥236,682');
     window.UI.closeModal();
+  });
+
+  step('BA 四轮A：共有房产三档整元出资(100k/386k/386999)与M29整套统一口径',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BA. 四轮A 共有房产整元步长与M29统一口径 ===');
+    var E=window.Engine,A=window.Act;
+    var cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    var m29=window.DECK_MARKET_202.find(function(x){return x.id==='m29';});
+    var tiers=[100000,386000,386999];
+    var stepOk=true,allUnified=true;
+    tiers.forEach(function(bAmt){
+      window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+      var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+      g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});pl.energy=100;});
+      p0.cash=999999;p1.cash=765432;
+      E.setPending(g,{type:'opportunity202',deal:cf1,choices:['capgain','cashflow'],flow:{version:1,cards:{cashflow:cf1},view:'deal',decision:null,marketDone:true}});
+      window.UiPending.showPending();
+      var cb=q('[data-jp="1"]'),inp=q('[data-jamt="1"]');
+      if(!inp||inp.step!=='1') stepOk=false;
+      cb.checked=true;cb.dispatchEvent(new Event('change'));
+      inp.value=String(bAmt);inp.dispatchEvent(new Event('input'));
+      q('[data-buy]').click();
+      var h0=p0.assets.realEstate[0],h1=p1.assets.realEstate[0];
+      var prop=E.assetMarket(g).properties[h0.propertyId];
+      if(!prop||prop.referencePrice!==1290000||prop.rent!==5375) allUnified=false;
+      E.setPending(g,{type:'market',card:m29,p:0,title:'市场行情',ico:'📈'});
+      window.UiPending.showPending();
+      q('[data-ok]').click();
+      if(prop.rent!==4300||(h0.rent+h1.rent)!==4300||(h0.cf+h1.cf)!==598) allUnified=false;
+    });
+    ok(stepOk,'[A] 合购出资输入框同步支持整元步长 step=1');
+    ok(allUnified,'[A] 三档合购出资(100k/386k/386999)在界面买入并经M29后整套参考价/租金/月净额完全一致(¥1,290,000 / ¥4,300 / ¥598)');
+    window.UI.closeModal();
+  });
+
+  step('BB 四轮B：玩家一览脱敏、M36最后一家出售后中性交接页与Esc撤销授权',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BB. 四轮B 玩家一览脱敏与M36中性交接 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:3,seed:42,names:['甲','乙','丙'],showAll:false});
+    window.UI.Setup.showAll=false;
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1],p2=g.players[2];
+    p0.cash=123456;p1.cash=87654;p2.cash=23456;
+    var y1=E.settlementPlan(p1).amount;
+    U.renderAll();U.onMenu('players');
+    var listModal=q('#modal'),listText=listModal.textContent,listHtml=listModal.innerHTML;
+    var y1Str=E.money(y1);
+    ok(listText.indexOf('87,654')<0&&listHtml.indexOf('87654')<0&&listText.indexOf(y1Str)<0&&listText.indexOf('123,456')>=0,'[B] 关闭对手明细时玩家一览不展示乙现金与年结余（含HTML/属性），甲自身数值正确');
+    q('#modal [data-pid="1"]').click();
+    ok(q('#modal').textContent.indexOf('87,654')<0&&q('#modal').innerHTML.indexOf('87654')<0,'[B] 从玩家一览点进乙详情仍不泄露乙现金');
+    window.UI.closeModal();
+    window.UI.Setup.showAll=true;U.onMenu('players');
+    ok(q('#modal').textContent.indexOf('87,654')>=0,'[B] 重新开启对手明细后玩家一览正常显示乙余额');
+    window.UI.closeModal();
+
+    /* 三人 M36：乙卖掉最后一家企业(成本 ¥258,000 -> ¥567,600，现金变 ¥569,887)立即切换中性交接页 */
+    window.UI.Setup.showAll=false;
+    p1.cash=2287;p1.assets.business=[{nm:'乙最后企业',cost:258000,cf:2150}];
+    p2.cash=33333;p2.assets.business=[{nm:'丙待售企业',cost:10000,cf:300}];
+    var m36=window.DECK_MARKET_202.find(function(x){return x.id==='m36';});
+    E.setPending(g,{type:'market',card:m36,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    q('[data-reveal-opponent="1"]').click();
+    ok(q('#modal').textContent.indexOf('乙最后企业')>=0,'[B] 乙接手M36后可见本人待售企业');
+    q('[data-sell]').click();
+    var neutralTxt=q('#modal').textContent;
+    ok(p1.cash===569887&&!!q('[data-neutral-handover]')&&neutralTxt.indexOf('569,887')<0&&!!q('[data-reveal-opponent="2"]')&&!!q('[data-hide-opponents]')&&p2.assets.business.length===1,'[B] 乙卖出最后一家后立即切入中性交接页，隐藏 ¥569,887、保留交丙/交回入口且不代卖丙企业');
+    q('[data-reveal-opponent="2"]').click();
+    ok(q('#modal').textContent.indexOf('丙待售企业')>=0&&q('#modal').textContent.indexOf('569,887')<0,'[B] 交丙后只见丙企业且绝不见乙上一屏金额');
+    /* Esc / 遮罩撤销临时交接授权 */
+    window.UI.requestClose();
+    ok(q('#modal').textContent.indexOf('丙待售企业')<0&&q('#modal').textContent.indexOf('33,333')<0,'[B] 遮罩/Esc 触发 requestClose 立即撤销M36临时授权并隐藏对手明细');
+    q('[data-ok]').click();
+
+    /* M12 强平缺口交接后 Esc 撤销 */
+    E.queueCashDebt(g,{pid:1,amount:53180,totalLoss:58000,cashUsed:4820,reason:'强平',title:'强制平仓补款',source:'short-cover'});
+    E.activatePendingDebt(g);window.UiPending.showPending();
+    q('[data-debt-handover]').click();
+    ok(q('#modal').textContent.indexOf('53,180')>=0,'[B] 乙确认强平交接后可见缺口');
+    window.UI.requestClose();
+    ok(!!q('[data-debt-handover]')&&q('#modal').textContent.indexOf('53,180')<0,'[B] 强平交接下 Esc/遮罩立即撤销授权回到交接门禁');
+    g.pendingDebts=[];E.clearPending(g);window.UI.Setup.showAll=true;window.UI.closeModal();
+  });
+
+  step('BC 四轮C：机会转让失败连点零痕迹与补足现金后重试成功',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BC. 四轮C 机会转让失败无痕与重试成功 ===');
+    var E=window.Engine;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:false});
+    window.UI.Setup.showAll=false;
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});pl.energy=100;});
+    p0.cash=10000;p1.cash=87654;
+    var cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    var m36=window.DECK_MARKET_202.find(function(x){return x.id==='m36';});
+    E.setPending(g,{type:'opportunity202',deal:cf1,market:m36,choices:['capgain','cashflow'],flow:{version:1,cards:{cashflow:cf1},view:'deal',decision:null,marketDone:false}});
+    window.UiPending.showPending();
+    var sellBtn=q('[data-sellto="1"]'),logBefore=g.log.length,msBefore=p0.milestones.length;
+    q('[data-sp="1"]').value='1000';
+    sellBtn.click();sellBtn.click();
+    ok(p0.cash===10000&&p1.cash===87654&&p1.assets.realEstate.length===0&&p0.stats.dealsSold===0&&p0.stats.dealsSoldTotal===0&&g.log.length===logBefore&&p0.milestones.length===msBefore&&g.pending&&!g.pending.flow.decision,'[C] 乙资金不足付首付时连续点击转让两次完全零痕迹（dealsSold=0/¥0、无虚假日志与里程碑）');
+    p1.cash=500000;
+    var savedFn=sellBtn.onclick;
+    sellBtn.click();
+    ok(p0.cash===11000&&p1.cash===112000&&p1.assets.realEstate.length===1&&p0.stats.dealsSold===1&&p0.stats.dealsSoldTotal===1000&&g.pending&&g.pending.type==='market','[C] 补足乙现金至 ¥500,000 重试成功（甲 ¥11,000 / 乙 ¥112,000 / dealsSold=1），并进入未处理独立行情');
+    savedFn();
+    ok(p0.cash===11000&&p1.cash===112000&&p0.stats.dealsSold===1,'[C] 旧转让按钮重放无效');
+    q('[data-ok]').click();window.UI.Setup.showAll=true;window.UI.closeModal();
+  });
+
+  step('BD 四轮D：合购完成并清空待办后重放旧确认回调零改动',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BD. 四轮D 合购旧按钮重放防护 ===');
+    var E=window.Engine;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p0=g.players[0],p1=g.players[1];
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});pl.cash=1000000;pl.energy=100;});
+    var cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    E.setPending(g,{type:'opportunity202',deal:cf1,choices:['capgain','cashflow'],flow:{version:1,cards:{cashflow:cf1},view:'deal',decision:null,marketDone:true}});
+    window.UiPending.showPending();
+    q('[data-jp="1"]').checked=true;q('[data-jp="1"]').dispatchEvent(new Event('change'));
+    q('[data-jamt="1"]').value='100000';q('[data-jamt="1"]').dispatchEvent(new Event('input'));
+    var buyBtn=q('[data-buy]'),oldBuyFn=buyBtn.onclick;
+    buyBtn.click();
+    ok(p0.cash===713000&&p1.cash===900000&&p0.assets.realEstate.length===1&&p1.assets.realEstate.length===1&&!g.pending,'[D] 首笔合购正常落账（¥713,000 / ¥900,000）');
+    oldBuyFn();
+    ok(p0.cash===713000&&p1.cash===900000&&p0.assets.realEstate.length===1&&p1.assets.realEstate.length===1,'[D] 清空待办尚未换人重放旧合购回调零改动');
+    window.UI.closeModal();
+  });
+
+  step('BE 四轮E：再次挂牌返回后旧确认承接按钮失效与连续同名taxaudit',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BE. 四轮E 再次挂牌旧按钮重放与连续同名自由圈事件 ===');
+    var E=window.Engine,A=window.Act;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p0=g.players[0];
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});pl.cash=2000000;pl.energy=100;});
+    var cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    var m27=window.DECK_MARKET_202.find(function(x){return x.id==='m27';});
+    var m36=window.DECK_MARKET_202.find(function(x){return x.id==='m36';});
+    E.setPending(g,{type:'opportunity202',deal:cf1,choices:['capgain','cashflow'],flow:{version:1,cards:{cashflow:cf1},view:'deal',decision:null,marketDone:true}});
+    A.buyDeal(g,cf1);E.clearPending(g);
+    E.setPending(g,{type:'market',card:m27});g.pending.impact=A.marketImpact(g,m27);
+    A.marketSell(g,A.marketOptions(g,m27,g.pending.impact)[0]);E.clearPending(g);
+    g.turnNo++;
+    var cashBefore=p0.cash;
+    E.setPending(g,{type:'opportunity202',market:m36,choices:['capgain','cashflow'],flow:{version:1,cards:{},view:'choices',decision:null,marketDone:false}});
+    window.UiPending.showPending();
+    q('[data-property-market]').click();
+    var staleBuyBtn=q('[data-buy-listing]'),staleBuyFn=staleBuyBtn.onclick;
+    q('[data-back]').click();
+    ok(!g.pending.propertyMarket&&!!q('[data-property-market]'),'[E] 点击返回后已回到投资方向选择页');
+    staleBuyFn();
+    ok(p0.cash===cashBefore&&p0.assets.realEstate.length===0&&E.propertyListings(g).length===1&&g.pending.type==='opportunity202','[E] 重放旧确认承接按钮不得扣 ¥580,500、增房产、改挂牌或跳入行情');
+    q('[data-property-market]').click();
+    q('[data-buy-listing]').click();
+    ok(p0.cash===cashBefore-580500&&p0.assets.realEstate.length===1&&E.propertyListings(g).length===0,'[E] 重新进入挂牌页使用有效按钮可正常承接一次');
+    q('[data-ok]').click();window.UI.closeModal();
+
+    /* 连续两张 taxaudit ¥1,000 */
+    window.startGame({rule:'202',mode:'solo',seed:42,names:['甲']});
+    g=window.Game.g;p0=g.players[0];p0.inFT=true;p0.cash=10000;
+    var ev=window.FT_EVENTS.taxaudit;
+    E.setPending(g,{type:'ftEvent',key:'taxaudit',ev:ev,amount:1000});
+    window.UiPending.showPending();
+    var firstBtn=q('#modal [data-ok]'),firstFn=firstBtn.onclick;
+    firstBtn.click();
+    ok(p0.cash===9000&&p0.stats.forcedCount===1,'[E] 第一张 taxaudit ¥1,000 支付后余 ¥9,000');
+    E.setPending(g,{type:'ftEvent',key:'taxaudit',ev:ev,amount:1000});
+    window.UiPending.showPending();
+    firstFn();
+    ok(p0.cash===9000&&p0.stats.forcedCount===1&&g.pending&&g.pending.type==='ftEvent','[E] 重放第一张按钮不能消费第二张同名 taxaudit');
+    q('#modal [data-ok]').click();
+    ok(p0.cash===8000&&p0.stats.forcedCount===2&&!g.pending,'[E] 使用第二张合法按钮后余 ¥8,000、统计 2 次');
+    window.UI.closeModal();
+  });
+
+  step('BF 四轮I：终龄竞赛排名 [1,1] 与 [1,3,1] 战绩及导出展示',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BF. 四轮I 终龄竞赛排名与并列展示 ===');
+    var E=window.Engine,U=window.UiGame,Su=window.UiSummary;
+    window.UI.closeModal();window.startGame({rule:'101',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g;
+    g.players.forEach(function(pl){Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});E.LOAN_KEYS.forEach(function(k){pl.liabs[k]=0;});E.ensureLoans(pl);pl.cash=1000000;pl.age=70;pl.settledYears=50;});
+    E.endTurn(g);E.endTurn(g);
+    U.winnerModal();
+    var posEls=qs('[data-rank-pos]').map(function(el){return +el.dataset.rankPos;});
+    var jsonOut=JSON.parse(Su.exportJSON(g));
+    ok(q('#modal').textContent.indexOf('并列第一')>=0&&posEls.length===2&&posEls[0]===1&&posEls[1]===1&&jsonOut.players[0].rank.position===1&&jsonOut.players[1].rank.position===1,'[I] 双人 ¥1,000,000 并列战绩与导出均显示竞赛排名 [1, 1] 与并列第一');
+    window.UI.closeModal();
+  });
+
+  step('BG 四轮K：贷款管家 ¥1,004 尾款月=年与按钮顺序复核',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BG. 四轮K 贷款管家尾款月=年与按钮顺序 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'101',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p0=g.players[0];
+    E.LOAN_KEYS.forEach(function(k){p0.liabs[k]=0;});
+    p0.liabs.home=1000;E.ensureLoans(p0);
+    U.onMenu('loan');
+    var txt=q('#modal').textContent;
+    var footBtns=qs('#modal .modal__foot button');
+    var confirmIdx=footBtns.findIndex(function(b){return b.hasAttribute('data-loan');});
+    var closeIdx=footBtns.findIndex(function(b){return b.hasAttribute('data-close');});
+    ok(txt.indexOf('¥9,500 / ¥1,004')>=0&&txt.indexOf('未来一年实际还款合计')>=0&&txt.indexOf('¥1,004')>=0,'[K] 仅余 ¥1,004 尾款时现有月还款与未来一年实际还款合计均为 ¥1,004');
+    ok(confirmIdx>=0&&closeIdx>confirmIdx,'[K] 贷款管家页脚保持确认在前、关闭在后');
+    window.UI.closeModal();
+    OUT.push('ROUND4_ALL_GROUPS_COMPLETE');
   });
 
   /* ---------------- 状态机驱动 ---------------- */

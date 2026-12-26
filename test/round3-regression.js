@@ -247,14 +247,26 @@ test('T2 202 多人合购集中于动作层：休养/失格/重复/缺钱/缺精
     assert.equal(A.buyDealJoint(g, cf1, [{ id:1, amt:100000 }]).ok, false);
   }
 
-  // 三人合购中丙精力不足 -> 甲乙均零扣款
+  // 三人合购中丙精力不足 -> 甲乙均零扣款；恢复精力后合法成交一次
   {
     const g = E.newGame({ rule:'202', mode:'age', count:3, seed:42, names:['甲','乙','丙'] });
     g.players.forEach(p => { p.cash = 999999; p.energy = 100; });
+    const P = E.setPending(g, { type:'opportunity202', p:0, choices:['capgain','cashflow'], deal:cf1, deckName:'cashflow' });
+    A.opportunityState(g);
+    P.flow.view = 'deal';
     g.players[2].energy = 1;
     const snap = g.players.map(p => [p.cash, p.energy, p.assets.realEstate.length]);
-    assert.equal(A.buyDealJoint(g, cf1, [{ id:1, amt:50000 }, { id:2, amt:50000 }]).ok, false);
+    const rLow = A.buyDealJoint(g, cf1, [{ id:1, amt:50000 }, { id:2, amt:50000 }]);
+    assert.equal(rLow.ok, false);
+    assert(rLow.msg.includes('精力'), `应因精力不足拒绝，而非缺少机会待办：${rLow.msg}`);
     assert.deepEqual(g.players.map(p => [p.cash, p.energy, p.assets.realEstate.length]), snap);
+    // 补足精力后同场合法成交一次
+    g.players[2].energy = 100;
+    const rOk = A.buyDealJoint(g, cf1, [{ id:1, amt:50000 }, { id:2, amt:50000 }]);
+    assert.equal(rOk.ok, true, rOk.msg);
+    assert.equal(g.players[0].cash, 999999 - (cf1.dp - 100000));
+    assert.equal(g.players[1].cash, 999999 - 50000);
+    assert.equal(g.players[2].cash, 999999 - 50000);
   }
 });
 
@@ -314,15 +326,15 @@ test('T3 Engine.prepay 终局/出局/暂停/终龄直调拒绝，正常回合合
     assert.equal(A.ftEvent(g, 'taxaudit', 1000).ok, false);
     assert.equal(p.cash, 9000);
 
-    // 现金不足 -> 补贷后重试成功
+    // 现金不足 -> 补贷后重试成功（携带新待办 pendingId 身份）
     p.cash = 200;
-    E.setPending(g, { type:'ftEvent', key:'taxaudit', ev, amount:1000 });
-    const shortR = A.ftEvent(g, 'taxaudit', 1000);
+    const P2 = E.setPending(g, { type:'ftEvent', key:'taxaudit', ev, amount:1000 });
+    const shortR = A.ftEvent(g, 'taxaudit', 1000, P2.pendingId);
     assert.equal(shortR.ok, false);
     assert.equal(shortR.shortfall, 800);
     assert.equal(p.cash, 200);
     assert(A.takeLoan(g, 800).ok);
-    assert.equal(A.ftEvent(g, 'taxaudit', 1000).ok, true);
+    assert.equal(A.ftEvent(g, 'taxaudit', 1000, P2.pendingId).ok, true);
     assert.equal(p.cash, 0);
     assert.equal(p.stats.forcedCount, 2);
   }

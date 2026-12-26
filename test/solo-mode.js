@@ -140,6 +140,7 @@ sec('③ 单人模式：遇到机会只有「买入」或「放弃」');
   seller.cash = 0; buyer.cash = 100000;
   const card = { id:'m1', nm:'城郊住宅', kind:'realestate', dp:30000, cost:300000, cf:1800, rent:4500 };
   gm.cur = seller.id;
+  E.setPending(gm, { type:'opportunity', p:seller.id, ico:'💡', title:'投资机会', deal:card });
   const rr = A.sellOpportunity(gm, card, buyer.id, 8000);
   ok(rr.ok && seller.cash === 8000,
     `多人模式转让照常可用：卖方向买方收到 ${money(8000)}（现金 ${money(seller.cash)}）`);

@@ -1077,13 +1077,16 @@ function onMenu(act){
     case 'finance': openFinanceOverview(); break;
     case 'players': U.openModal(`
         <div class="modal__head"><h3>玩家一览</h3></div>
-        <div class="modal__body">${g.players.map(p=>`
+        <div class="modal__body">${g.players.map(p=>{
+          const mask = isOpponentMasked(g, p.id);
+          return `
           <div class="pcard" style="margin-bottom:8px;border-left-color:${p.color}" data-pid="${p.id}">
             <div class="pcard__top"><span class="token" style="background:${p.color}">${p.icon}</span>
             <span class="pcard__name">${esc(p.name)}</span>
             <span class="pcard__tag">${p.out?'出局':p.finished?'已完成人生':(p.inFT?'财务自由圈':'老鼠赛跑')}</span></div>
-            <div class="pcard__job">${p.job.ico} ${esc(p.job.name)} · 现金 ${money(p.cash)} · 年结余 ${money(E.settlementPlan(p).amount)}</div>
-          </div>`).join('')}</div>
+            <div class="pcard__job">${p.job.ico} ${esc(p.job.name)}${mask ? ' · 财务明细已隐藏' : ` · 现金 ${money(p.cash)} · 年结余 ${money(E.settlementPlan(p).amount)}`}</div>
+          </div>`;
+        }).join('')}</div>
         <div class="modal__foot"><button class="btn btn--text" data-close>关闭</button></div>`,
         { onMount(m){ $('[data-close]',m).onclick = U.closeModal;
           $$('[data-pid]',m).forEach(x=>x.onclick=()=>showPlayerDetail(+x.dataset.pid)); } });
@@ -1786,23 +1789,31 @@ function winnerModal(){
 }
 function winnerModalMulti(g){
   const p = (g.winner != null) ? g.players[g.winner] : null;   /* 全员破产时为 null */
+  const tiedList = (Array.isArray(g.tiedWinners) && g.tiedWinners.length > 1)
+    ? g.tiedWinners.map(id=>g.players[id]).filter(Boolean)
+    : [];
+  const isTie = tiedList.length > 1;
+  const heroName = isTie ? `${tiedList.map(x=>esc(x.name)).join('、')}（并列第一）` : (p ? esc(p.name) : '无人获胜');
+  const rankedList = E.rankPlayers ? E.rankPlayers(g) : g.players.slice().sort((a,b)=>E.netWorth(b)-E.netWorth(a));
   U.openModal(`
     <div class="modal__head"><h3 class="crown">${p ? '🏆 游戏结束' : '🏁 游戏结束'}</h3></div>
     <div class="modal__body">
       <div class="winner">
-        <div class="winner__ico">${p ? p.icon : '💀'}</div>
-        <div class="winner__name" ${p?`style="color:${p.color}"`:''}>${p ? esc(p.name) : '无人获胜'}</div>
-        <p class="muted">${p ? esc(p.msg||'') : '全部玩家均已破产出局'}</p>
+        <div class="winner__ico">${isTie ? tiedList.map(x=>x.icon).join(' ') : (p ? p.icon : '💀')}</div>
+        <div class="winner__name" ${(!isTie && p)?`style="color:${p.color}"`:''}>${heroName}</div>
+        <p class="muted">${isTie ? `并列代表：${esc(p ? p.name : '')}` : (p ? esc(p.msg||'') : '全部玩家均已破产出局')}</p>
         <p class="hint">${esc(g.winReason)}</p>
       </div>
       <div class="sec__title" style="margin-top:16px">最终战绩（区分实结、月净额与未来年度预期）</div>
       <div class="rowlist" data-final-scoreboard>
         <div class="rowlist__row rowlist__row--head"><span>玩家 · 账本</span><span>现金 / 账面净资产</span></div>
-        ${(E.rankPlayers ? E.rankPlayers(g) : g.players.slice().sort((a,b)=>E.netWorth(b)-E.netWorth(a))).map(x=>{
+        ${rankedList.map(x=>{
           const r = E.playerResultSummary(g, x);
+          const pos = E.rankPosition ? E.rankPosition(g, x, g.players) : (rankedList.findIndex(y=>y.id===x.id)+1);
+          const isWinPlayer = isTie ? g.tiedWinners.includes(x.id) : (p && x.id===p.id);
           const hasDiffRank = g.mode === 'age' && r.finalRankNetWorth != null && r.finalRankNetWorth !== r.netWorth;
-          return `<div class="rowlist__row" data-score-player="${x.id}">
-            <span>${x.icon} <b>${esc(x.name)}</b>${p && x.id===p.id?' 🏆':''}${x.out?'（出局）':''} · ${r.inFT?'自由圈':'内圈'}
+          return `<div class="rowlist__row" data-score-player="${x.id}" data-rank-pos="${pos}">
+            <span>第 ${pos} 名 · ${x.icon} <b>${esc(x.name)}</b>${isWinPlayer?' 🏆':''}${x.out?'（出局）':''} · ${r.inFT?'自由圈':'内圈'}
               <br><span class="muted" data-score-settled>最近年度实结：${esc(r.lastSettledLabel)}</span>
               <br><span class="muted" data-score-flows>当前月净额 ${money(r.monthly)}/月 · 未来年度预计 ${money(r.expectedAnnual)}/年</span>
             </span>

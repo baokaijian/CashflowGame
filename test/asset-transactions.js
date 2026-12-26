@@ -15,13 +15,14 @@ function property(g,p=g.players[0],share=1,id){
   p.assets.realEstate.push(r);E.stampAsset(g,r);E.registerProperty(g,p,r,id);return r;
 }
 function openMkt(g,card){E.setPending(g,{type:'market',card});g.pending.impact=A.marketImpact(g,card);return g.pending.impact;}
+function runMkt(g,card){const imp=openMkt(g,card);E.clearPending(g);return imp;}
 function sell(g,price=1200000){const card={kind:'realestate',prop:'回归商铺',price};openMkt(g,card);const o=A.marketOptions(g,card,g.pending.impact)[0];assert(A.marketSell(g,o).ok);E.clearPending(g);return o;}
 function nextOpportunity(g){g.turnNo++;E.setPending(g,{type:'opportunity202'});}
 let n=0;function test(name,fn){fn();n++;console.log('✅ '+name);}
 test('同股不同成本、不同玩家的估值和抵押均使用最新行情',()=>{
   const g=game(2),[p,q]=g.players;
   p.assets.stocks=[{symbol:'ABC',shares:100,cost:10}];q.assets.stocks=[{symbol:'ABC',shares:50,cost:30}];
-  A.marketImpact(g,{kind:'stock',symbol:'ABC',price:20});
+  runMkt(g,{kind:'stock',symbol:'ABC',price:20});
   assert.equal(E.appraiseAll(g,p).value,2000);assert.equal(E.appraiseAll(g,q).value,1000);
   assert.equal(E.appraiseAll(g,p).collateral,1000);
   p.age+=6;q.age+=2;assert.equal(E.appraiseAll(g,p).value,2000,'报价不再另乘周期');
@@ -34,16 +35,16 @@ test('同股不同成本、不同玩家的估值和抵押均使用最新行情',
   assert.equal(E.appraiseAll(g,p).value,1000);
 });
 test('从未持有的股票报价也被保存；旧个人报价不会覆盖统一行情',()=>{
-  const g=game(),p=g.players[0];A.marketImpact(g,{kind:'stock',symbol:'ABC',price:25});
+  const g=game(),p=g.players[0];runMkt(g,{kind:'stock',symbol:'ABC',price:25});
   p.stockPrice={ABC:99};assert.equal(E.stockPrice(g,'ABC'),25);
   const saved=JSON.parse(JSON.stringify(g));E.migrateTime(saved);assert.equal(E.stockPrice(saved,'ABC'),25);
 });
 test('房产升跌按余额扣融资，负权益不产生抵押额度',()=>{
   const g=game(),p=g.players[0],r=property(g,p,.5);
   assert.equal(E.appraiseAll(g,p).value,500000);assert.equal(E.appraiseAll(g,p).collateral,150000);
-  A.marketImpact(g,{kind:'realestate',prop:r.nm,price:1200000});
+  runMkt(g,{kind:'realestate',prop:r.nm,price:1200000});
   assert.equal(E.appraiseAll(g,p).collateral,250000);
-  A.marketImpact(g,{kind:'realestate',prop:r.nm,price:600000});
+  runMkt(g,{kind:'realestate',prop:r.nm,price:600000});
   assert.equal(E.appraiseAll(g,p).value,300000);assert.equal(E.appraiseAll(g,p).collateral,0);
   assert.equal(r.projectDebt,350000);assert.equal(r.cost,500000);assert.equal(r.dp,150000);
 });
@@ -69,7 +70,7 @@ test('卖出下一回合挂牌；买回同一实体、历史和年数保留、�
 });
 test('挂牌期间继续记录年数；行情继续更新挂牌而非回到最初买价',()=>{
   const g=game(),p=g.players[0];property(g);sell(g);nextOpportunity(g);p.age+=3;
-  A.marketImpact(g,{kind:'realestate',prop:'回归商铺',price:1400000});
+  runMkt(g,{kind:'realestate',prop:'回归商铺',price:1400000});
   const x=E.propertyListings(g)[0];assert.equal(x.cost,1400000);assert.equal(x.heldYears,7);
 });
 test('现金不足、精力不足、报价过期或不在机会中时，买回完全不扣款',()=>{
@@ -78,7 +79,7 @@ test('现金不足、精力不足、报价过期或不在机会中时，买回�
   let snapshot=JSON.stringify(g);assert(!A.buyPropertyListing(g,quote.listingId,quote).ok);assert.equal(JSON.stringify(g),snapshot);
   p.cash=2000000;p.energy=0;snapshot=JSON.stringify(g);
   assert(!A.buyPropertyListing(g,quote.listingId,quote).ok);assert.equal(JSON.stringify(g),snapshot);
-  p.energy=100;A.marketImpact(g,{kind:'realestate',prop:'回归商铺',price:1500000});snapshot=JSON.stringify(g);
+  p.energy=100;const savedPending=g.pending;runMkt(g,{kind:'realestate',prop:'回归商铺',price:1500000});g.pending=savedPending;snapshot=JSON.stringify(g);
   assert(!A.buyPropertyListing(g,quote.listingId,quote).ok);assert.equal(JSON.stringify(g),snapshot);
   E.clearPending(g);snapshot=JSON.stringify(g);assert(!A.buyPropertyListing(g,quote.listingId).ok);assert.equal(JSON.stringify(g),snapshot);
 });
@@ -101,7 +102,7 @@ test('新旧存档迁移不动现金和取得成本，重载不重复记录历�
 });
 test('急售按估值折价再还本，并保留房产挂牌记录',()=>{
   const g=game(),p=g.players[0],r=property(g);
-  A.marketImpact(g,{kind:'realestate',prop:r.nm,price:1200000});const info=E.sellableAssets(p,g)[0],cash=p.cash;
+  runMkt(g,{kind:'realestate',prop:r.nm,price:1200000});const info=E.sellableAssets(p,g)[0],cash=p.cash;
   assert.equal(info.value,1200000*E.SELL_RATE-700000);
   assert(A.liquidate(g,p,'realEstate',0,info.assetId).ok);assert.equal(p.cash-cash,info.value);
   assert(!A.liquidate(g,p,'realEstate',0,info.assetId).ok);nextOpportunity(g);assert.equal(E.propertyListings(g).length,1);
@@ -124,11 +125,11 @@ test('协议转让融资随资产走，重新标记成本但不重复给买方�
 });
 test('不同投入额的同名企业按同一收购倍率估值，不串成最后一项总价',()=>{
   const g=game(),p=g.players[0];p.assets.business=[{nm:'咖啡店',cost:1000},{nm:'咖啡店',cost:2000}];
-  A.marketImpact(g,{kind:'business',rate:1.5});assert.equal(E.appraiseAll(g,p).value,4500);
+  runMkt(g,{kind:'business',rate:1.5});assert.equal(E.appraiseAll(g,p).value,4500);
 });
 test('破产清算使用报价还本，负权益核销后现金不为负，房产仍保留',()=>{
   const g=game(),p=g.players[0],r=property(g);p.cash=0;
-  A.marketImpact(g,{kind:'realestate',prop:r.nm,price:1200000});
+  runMkt(g,{kind:'realestate',prop:r.nm,price:1200000});
   assert(A.declareBankruptcy(g,p).ok);assert.equal(p.cash,0);assert.equal(p.assets.realEstate.length,0);
   const record=g.assetMarket.trades.at(-1);assert.equal(record.type,'破产清算');
   assert.equal(record.price,600000);assert.equal(record.debt,700000);assert.equal(record.proceeds,-100000);
@@ -137,7 +138,7 @@ test('破产清算使用报价还本，负权益核销后现金不为负，房�
 test('参考净资产保留房产全额负权益，区别于最低为零的抵押权益',()=>{
   const g=game(),p=g.players[0];property(g);p.cash=50000;
   Object.keys(p.liabs).forEach(k=>p.liabs[k]=0);
-  A.marketImpact(g,{kind:'realestate',prop:'回归商铺',price:600000});
+  runMkt(g,{kind:'realestate',prop:'回归商铺',price:600000});
   assert.equal(E.valuedNetWorth(g,p),-50000);assert.equal(E.collateralValue(g,p),0);
   assert.equal(E.netWorth(p),350000,'账面口径继续保留取得成本');
 });

@@ -154,7 +154,10 @@ sec('⑤ 行情冲击：可累乘 + 有上下限 + 影响抵押额度');
   const cpBefore = E.creditProfile(g, p);
 
   /* 租金下行 → 估值联动下调（租金与估值的相关性在现实中很强） */
-  const impact = A.marketImpact(g, { kind:'rentDelta', pct:-0.2, nm:'保障性租赁住房入市' });
+  const rentCard = { kind:'rentDelta', pct:-0.2, nm:'保障性租赁住房入市' };
+  E.setPending(g, { type:'market', card:rentCard });
+  const impact = A.marketImpact(g, rentCard);
+  E.clearPending(g);
   E.refreshLife(g, p);
   const after = E.collateralValue(g, p);
   const cpAfter = E.creditProfile(g, p);

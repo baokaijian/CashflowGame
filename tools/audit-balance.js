@@ -161,7 +161,7 @@ function run(c,sample,rule,policy){
         case 'dream':if(!p.dreamOwned&&P.dream.id===p.dreamIdx)A.buyDream(g);break;
         case 'ftEvent':
           if(p.cash<P.amount)markDeficit();
-          if(!fund(P.amount)||!A.ftEvent(g,P.key,P.amount).ok)E.declareBankruptcy(g,p);
+          if(!fund(P.amount)||!A.ftEvent(g,P.key,P.amount,P.pendingId).ok)E.declareBankruptcy(g,p);
           break;
       }
       if(!E.hasPendingDebts(g))E.clearPending(g);
@@ -206,13 +206,13 @@ function summarizeLowIncome202(rows){
     const defAges=sub.filter(x=>x.firstDeficitAge!=null).map(x=>x.firstDeficitAge);
     const defTurns=sub.filter(x=>x.firstDeficitTurn!=null).map(x=>x.firstDeficitTurn);
     const investedCases=[];
-    let deficitBeforeInvest=0,investBeforeDeficit=0,sameTurn=0,neither=0;
+    let deficitOnly=0,investOnly=0,deficitBeforeInvest=0,investBeforeDeficit=0,sameTurn=0,neither=0;
     for(const r of sub){
       const hi=r.firstInvestTurn!=null,hd=r.firstDeficitTurn!=null;
       let order='neither';
       if(!hi&&!hd){neither++;order='neither';}
-      else if(hd&&!hi){deficitBeforeInvest++;order='deficitOnly';}
-      else if(hi&&!hd){investBeforeDeficit++;order='investOnly';}
+      else if(hd&&!hi){deficitOnly++;order='deficitOnly';}
+      else if(hi&&!hd){investOnly++;order='investOnly';}
       else if(r.firstDeficitTurn<r.firstInvestTurn){deficitBeforeInvest++;order='deficitBeforeInvest';}
       else if(r.firstInvestTurn<r.firstDeficitTurn){investBeforeDeficit++;order='investBeforeDeficit';}
       else {sameTurn++;order='sameTurn';}
@@ -234,7 +234,7 @@ function summarizeLowIncome202(rows){
       firstInvestAge:statsOf(invAges),firstInvestTurn:statsOf(invTurns),
       deficitGames:defAges.length,neverDeficit:sub.length-defAges.length,
       firstDeficitAge:statsOf(defAges),firstDeficitTurn:statsOf(defTurns),
-      orderCounts:{deficitBeforeInvest,investBeforeDeficit,sameTurn,neither},
+      orderCounts:{deficitOnly,investOnly,deficitBeforeInvest,investBeforeDeficit,sameTurn,neither},
       investedCases
     };
   });

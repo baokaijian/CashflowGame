@@ -93,7 +93,7 @@ test('历史本金按本人凭据修正，股票成本不取整，理财兑付�
  p.assets.funds=[{nm:'历史理财',cost:10800,interest:20}];const fund=E.holdingId(g,p.assets.funds[0]);
  n=S.prepare(plan(g,{kind:'cost',assetKind:'funds',assetId:fund,totalCost:43000}).text).g;
  const card={id:'test-redemption',kind:'savings',rate:1.05};
- E.setPending(n,{type:'market',card});const opts=A.marketOptions(n,card);
+ E.setPending(n,{type:'market',card});n.pending.impact=A.marketImpact(n,card);const opts=A.marketOptions(n,card,n.pending.impact);
  assert(opts.length===1);assert(A.marketSell(n,opts[0]).ok);assert.equal(n.players[0].cash-cash,45150);
  assert(!A.marketSell(n,opts[0]).ok);
 });
