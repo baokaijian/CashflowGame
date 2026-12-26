@@ -106,12 +106,13 @@ function sameDealFields(a, b){
   const keys = ['id','kind','nm','cost','dp','cf','rent','price','interest','capital','joint','tier','opProfile','symbol','min','max','dir','strike','premium'];
   return keys.every(k=>a[k] === b[k]);
 }
-function sameLockedDeal(locked, incoming, g){
+function sameLockedDeal(locked, incoming, g, P){
   if(!locked || !incoming) return false;
-  if(sameDealFields(locked, incoming)) return true;
+  const base = (g && P && E.lockedDealTerms) ? (E.lockedDealTerms(g, P, locked) || locked) : locked;
+  if(sameDealFields(base, incoming)) return true;
   if(g){
-    const priced = E.priceDeal(g, locked);
-    if(priced && priced !== locked && sameDealFields(priced, incoming)) return true;
+    const priced = E.priceDeal(g, base);
+    if(priced && priced !== base && sameDealFields(priced, incoming)) return true;
   }
   return false;
 }
@@ -227,7 +228,7 @@ function sellOpportunity(g, card, buyerId, price){
     return { ok:false, msg:'当前没有待决定的投资机会，不能转让。' };
   }
   if(P.flow && P.flow.view === 'choices') return { ok:false, msg:'请先选定当前投资机会卡片后再转让。' };
-  if(!P.deal || !E.dealMatchesPending(g, P, card) || !sameLockedDeal(P.deal, card, g)){
+  if(!P.deal || !E.dealMatchesPending(g, P, card) || !sameLockedDeal(P.deal, card, g, P)){
     return { ok:false, msg:'提交的投资卡与当前待决定机会不一致，已拒绝转让。' };
   }
   if(!Number.isInteger(buyerId)) return { ok:false, msg:'受让玩家身份无效。' };
@@ -238,7 +239,8 @@ function sellOpportunity(g, card, buyerId, price){
   if(typeof price !== 'number' || !Number.isSafeInteger(price) || price < 0){
     return { ok:false, msg:'转让费须为非负整数。' };
   }
-  const lockedCard = E.priceDeal(g, P.deal);
+  const baseTerms = (E.lockedDealTerms && E.lockedDealTerms(g, P, P.deal)) || P.deal;
+  const lockedCard = E.priceDeal(g, baseTerms);
   const dCost = dealCost(g, lockedCard, lockedCard.min || 1);
   if(!Number.isFinite(dCost) || dCost < 0) return { ok:false, msg:'投资机会金额无效，无法转让。' };
   if(buyer.cash < price + dCost){
@@ -327,11 +329,43 @@ function marketImpact(g, card){
     return { ok:false, blocked:true, forced:[], shortfalls:[], options:[], note:'当前没有匹配该卡片的活跃市场行情（已结束或报价参数不一致），本次未执行。', applied:false };
   }
   const lockedCard = existingCtx.card;
+  const stampMarketAssets = ()=>{
+    g.players.forEach(p=>{
+      if(!p || p.out || p.finished) return;
+      (p.assets.realEstate || []).forEach(re=>{
+        if(lockedCard.kind === 'disaster' ? matchDisasterAsset('realEstate', re, lockedCard) : (lockedCard.kind === 'realestate' && matchProp(re, lockedCard.prop))){
+          propertyId(g, re);
+        }
+      });
+      if(lockedCard.kind === 'disaster'){
+        (p.assets.lands || []).forEach(l=>{ if(matchDisasterAsset('lands', l, lockedCard)) E.holdingId(g, l); });
+      } else if(lockedCard.kind === 'stock'){
+        const sym = E.canonicalSymbol(lockedCard.symbol);
+        (p.assets.stocks || []).forEach(s=>{ if(E.canonicalSymbol(s.symbol) === sym) E.holdingId(g, s); });
+      } else if(lockedCard.kind === 'business'){
+        (p.assets.business || []).forEach(b=>E.holdingId(g, b));
+      } else if(lockedCard.kind === 'collectible'){
+        (p.assets.collectibles || []).forEach(c=>{ if(matchProp(c, lockedCard.prop)) E.holdingId(g, c); });
+      } else if(lockedCard.kind === 'land'){
+        (p.assets.lands || []).forEach(l=>E.holdingId(g, l));
+      } else if(lockedCard.kind === 'savings'){
+        ['savings','funds'].forEach(k=>(p.assets[k] || []).forEach(s=>E.holdingId(g, s)));
+      }
+    });
+  };
   if(E.isMarketImpactApplied(g, existingCtx.pending, lockedCard)){
-    existingCtx.impact.applied = true;
-    existingCtx.impact.gameId = g.gameId;
-    existingCtx.impact.options = marketOptions(g, lockedCard, existingCtx.impact);
-    return existingCtx.impact;
+    const imp = ensureMarketImpact(g, existingCtx.impact);
+    imp.applied = true;
+    imp.gameId = g.gameId;
+    imp.cardId = lockedCard.id || imp.cardId || '';
+    stampMarketAssets();
+    if(lockedCard.kind === 'disaster' && imp.disaster){
+      const plan = E.disasterPlan(g, lockedCard, imp);
+      imp.disaster.blockedReasons = plan.blockedReasons;
+      imp.disaster.blockedInfo = plan.blockedInfo;
+    }
+    imp.options = marketOptions(g, lockedCard, imp);
+    return imp;
   }
   const out = ensureMarketImpact(g, { forced:[], shortfalls:[], options:[], note:'', applied:true, gameId:g.gameId, cardId:lockedCard.id || '' });
   applyMarketQuote(g, lockedCard);
@@ -447,7 +481,13 @@ function marketImpact(g, card){
       g.pending.quoteRecorded = true;
     }
   }
-  /* 3) 生成可执行交易清单 */
+  /* 3) 补齐相关持仓编号并生成可执行交易清单 */
+  stampMarketAssets();
+  if(card.kind === 'disaster' && out.disaster){
+    const plan = E.disasterPlan(g, card, out);
+    out.disaster.blockedReasons = plan.blockedReasons;
+    out.disaster.blockedInfo = plan.blockedInfo;
+  }
   out.options = marketOptions(g, card, out);
   return out;
 }
@@ -491,6 +531,28 @@ function propertySale(g,re, wholePrice){
   if(!Number.isFinite(share) || share < 0 || share > 1 || !Number.isFinite(wholePrice) || wholePrice < 0) return null;
   return E.propertySettlement(g,re,wholePrice);
 }
+const issuedMarketQuotes = new WeakMap();
+function recordIssuedQuote(g, opt){
+  if(!g || !opt || !opt.marketId || !opt.sessionToken || !opt.id) return;
+  let map = issuedMarketQuotes.get(g);
+  if(!map){ map = new Map(); issuedMarketQuotes.set(g, map); }
+  const key = `${opt.marketId}|${opt.sessionToken}|${opt.id}`;
+  map.set(key, Object.freeze({
+    id: opt.id, pid: opt.pid, kind: opt.kind, assetId: opt.assetId || null,
+    propertyId: opt.propertyId || null, optionId: opt.optionId || null,
+    symbol: opt.symbol || null, assetKind: opt.assetKind || null,
+    share: opt.share, wholePrice: opt.wholePrice, price: opt.price,
+    debt: opt.debt, fee: opt.fee, proceeds: opt.proceeds,
+    principal: opt.principal, rate: opt.rate,
+    marketId: opt.marketId, gameId: opt.gameId, sessionToken: opt.sessionToken, cardId: opt.cardId || ''
+  }));
+}
+function lookupIssuedQuote(g, opt){
+  if(!g || !opt || !opt.marketId || !opt.sessionToken || !opt.id) return null;
+  const map = issuedMarketQuotes.get(g);
+  if(!map) return null;
+  return map.get(`${opt.marketId}|${opt.sessionToken}|${opt.id}`) || null;
+}
 function marketOptions(g, card, impact){
   const list = [];
   if(!g || g.over || !card) return list;
@@ -498,48 +560,36 @@ function marketOptions(g, card, impact){
   const matchesCtx = !!(ctx && sameMarketCard(ctx.card, card));
   const rawImp = impact || (matchesCtx ? ctx.impact : null);
   const applied = !!(rawImp && (rawImp.applied === true || (matchesCtx && E.isMarketImpactApplied(g, ctx.pending, card))));
-  const imp = applied ? ensureMarketImpact(g, rawImp) : null;
-  const marketId = imp ? imp.id : null;
+  /* 彻底纯只读：绝不调用 ensureMarketImpact、E.holdingId 或 propertyId，绝不向 rawImp 或 g.assetMarket 写入任何字段或推进 next。 */
+  const marketId = (rawImp && rawImp.id) || null;
   const gameId = g.gameId || null;
-  const sessionToken = applied ? E.sessionToken(g) : null;
+  const sessionToken = (applied && marketId) ? E.sessionToken(g) : null;
   const bizLimit = marketBusinessLimit(card);
   const cardId = card.id || '';
-  /* 未正式应用行情前的预览必须 100% 纯只读：绝不分配 holdingId、不推进 assetMarket.next、不写入任何字段 */
-  const peekHoldingId = (item, fallback) => (applied ? E.holdingId(g, item) : (item.holdingId || fallback));
-  const peekPropId = (re, fallback) => (applied ? propertyId(g, re) : (re.holdingId || fallback));
+  const usedMap = (rawImp && rawImp.used && typeof rawImp.used === 'object') ? rawImp.used : null;
+  const peekHoldingId = (item, fallback) => {
+    if(item && item.holdingId) return item.holdingId;
+    if(applied && marketId && item) return E.holdingId(g, item);
+    return fallback;
+  };
   const previewSale = (re, wholePrice) => {
-    if(applied) return propertySale(g, re, wholePrice);
     const share = re.share == null ? 1 : re.share;
     if(!Number.isFinite(share) || share < 0 || share > 1 || !Number.isFinite(wholePrice) || wholePrice < 0) return null;
-    const price = Math.round(wholePrice * share), debt = E.projectDebt(re);
-    const feeRate = (g.assetMarket && g.assetMarket.feeRate) || 0;
-    const fee = Math.round(price * Math.max(0, feeRate));
-    return { share, price, debt, fee, gain:price - E.assetBookOf('realEstate', re) - fee, proceeds:price - debt - fee };
+    return E.propertySettlement(g, re, wholePrice);
+  };
+  const pushOpt = o => {
+    if(applied && marketId && sessionToken) recordIssuedQuote(g, o);
+    list.push(o);
   };
   if(card.kind === 'disaster'){
-    if(applied){
-      g.players.forEach(p=>{
-        if(!p || p.out || p.finished) return;
-        (p.assets.realEstate || []).forEach(re=>{
-          if(matchDisasterAsset('realEstate', re, card)) propertyId(g, re);
-        });
-        (p.assets.lands || []).forEach(l=>{
-          if(matchDisasterAsset('lands', l, card)) E.holdingId(g, l);
-        });
-      });
-    }
-    const plan = E.disasterPlan(g, card, imp);
-    if(imp && imp.disaster){
-      imp.disaster.blockedReasons = plan.blockedReasons;
-      imp.disaster.blockedInfo = plan.blockedInfo;
-    }
+    const plan = E.disasterPlan(g, card, rawImp);
     plan.entities.forEach(ent=>{
       if(!plan.allowedEntityIds.has(ent.key)) return;
       const ownerNames = [...ent.owners].map(pid=>g.players[pid] ? g.players[pid].name : '').filter(Boolean);
       const sharedNote = ownerNames.length > 1 ? `（共有：${ownerNames.join('、')}，损毁后一次性计入全部共有人）` : '';
       if(ent.kind === 'disaster'){
         const first = ent.items[0];
-        list.push({
+        pushOpt({
           id:`x_${first.pid}_${first.assetId || first.ix}`, pid:first.pid, pname:ownerNames.join(' / '), ico:'💥',
           label:`${ent.label} 受灾`,
           sub:`选择该房产承受损失（资产归零；每人本轮最多损毁一处）${sharedNote}`,
@@ -548,7 +598,7 @@ function marketOptions(g, card, impact){
         });
       } else {
         const first = ent.items[0];
-        list.push({
+        pushOpt({
           id:`x_${first.pid}_${first.assetId || first.ix}`, pid:first.pid, pname:first.pname, ico:'💥',
           label:`${ent.label} 受灾`,
           sub:`选择该土地承受损失（资产归零；每人本轮最多损毁一处）`,
@@ -567,13 +617,13 @@ function marketOptions(g, card, impact){
         p.assets.stocks.filter(s=>E.canonicalSymbol(s.symbol)===sym).forEach((s, ix)=>{
           const profit = (card.price - s.cost) * s.shares;
           const hid = peekHoldingId(s, `pv-s-${p.id}-${ix}`);
-          list.push({ id:`s_${p.id}_${hid}`, pid:p.id, pname:p.name, ico:'📈',
+          pushOpt({ id:`s_${p.id}_${hid}`, pid:p.id, pname:p.name, ico:'📈',
             label:`${sym} 股票 ${s.shares} 股`, sub:`成本 ${money(s.cost)} → 现价 ${money(card.price)}（${profit>=0?'+':''}${money(profit)}）`,
             price:card.price, max:s.shares, kind:'stock', assetId:hid, symbol:sym, marketId, gameId, sessionToken, cardId, marketTurn:g.turnNo });
         });
         p.options.filter(o=>E.canonicalSymbol(o.symbol)===sym && E.optionActive(g,o)).forEach(o=>{
           const intrinsic = o.dir==='call' ? Math.max(0, card.price-o.strike) : Math.max(0, o.strike-card.price);
-          list.push({ id:`o_${o.id}`, pid:p.id, pname:p.name, ico:'📜',
+          pushOpt({ id:`o_${o.id}`, pid:p.id, pname:p.name, ico:'📜',
             label:o.label, sub:`行权价 ${money(o.strike)} · 现价 ${money(card.price)} · 内在价值 ${money(intrinsic*100)}`,
             kind:'option', optionId:o.id, intrinsic, marketId, gameId, sessionToken, cardId, marketTurn:g.turnNo });
         });
@@ -584,19 +634,19 @@ function marketOptions(g, card, impact){
           if(!matchProp(re, card.prop)) return;
           const sale = previewSale(re, card.price);
           if(!sale) return;
-          const assetId = peekPropId(re, `pv-r-${p.id}-${ix}`);
-          list.push({ id:`r_${p.id}_${assetId}`, pid:p.id, pname:p.name, ico:'🏠',
+          const assetId = peekHoldingId(re, `pv-r-${p.id}-${ix}`);
+          pushOpt({ id:`r_${p.id}_${assetId}`, pid:p.id, pname:p.name, ico:'🏠',
             label:re.nm, sub:`整套报价 ${money(card.price)} · 本人份额 ${(sale.share*100).toFixed(1)}% → 本人成交款 ${money(sale.price)}；偿还项目融资 ${money(sale.debt)}，交易费用 ${money(sale.fee)}；${sale.proceeds >= 0 ? '实际收回' : '需补款'} ${money(Math.abs(sale.proceeds))}`,
             kind:'realestate', prop:re.nm, price:sale.price, wholePrice:card.price, share:sale.share, debt:sale.debt, fee:sale.fee, proceeds:sale.proceeds, propertyId:re.propertyId || null, assetId, ix, marketId, gameId, sessionToken, cardId, marketTurn:g.turnNo });
         });
         break;
       case 'business':{
-        const used = imp ? (imp.used[p.id] || 0) : 0;
+        const used = usedMap ? (usedMap[p.id] || 0) : 0;
         if(used >= bizLimit) break;
         p.assets.business.forEach((b,ix)=>{
           const price = Math.round(b.cost*card.rate);
           const hid = peekHoldingId(b, `pv-b-${p.id}-${ix}`);
-          list.push({ id:`b_${p.id}_${hid}`, pid:p.id, pname:p.name, ico:'🏪',
+          pushOpt({ id:`b_${p.id}_${hid}`, pid:p.id, pname:p.name, ico:'🏪',
             label:b.nm, sub:`购入 ${money(b.cost)} → 收购价 ${money(price)}（${money(price-b.cost)}）${isFinite(bizLimit)?` · 本次限售 ${bizLimit} 家`:''}`,
             kind:'business', assetId:hid, ix, price, marketId, gameId, sessionToken, cardId, marketTurn:g.turnNo });
         });
@@ -606,7 +656,7 @@ function marketOptions(g, card, impact){
         p.assets.collectibles.forEach((c,ix)=>{
           if(!matchProp(c,card.prop)) return;
           const hid = peekHoldingId(c, `pv-c-${p.id}-${ix}`);
-          list.push({ id:`c_${p.id}_${hid}`, pid:p.id, pname:p.name, ico:'🪙',
+          pushOpt({ id:`c_${p.id}_${hid}`, pid:p.id, pname:p.name, ico:'🪙',
             label:`${c.nm} × ${c.qty||1}`, sub:`成本 ${money(c.cost)} → 报价 ${money(card.price)}/单位（合计 ${money(card.price*(c.qty||1))}）`,
             kind:'collectible', assetId:hid, ix, price:card.price, max:c.qty||1, marketId, gameId, sessionToken, cardId, marketTurn:g.turnNo });
         });
@@ -614,7 +664,7 @@ function marketOptions(g, card, impact){
       case 'land':
         p.assets.lands.forEach((l,ix)=>{
           const hid = peekHoldingId(l, `pv-l-${p.id}-${ix}`);
-          list.push({ id:`l_${p.id}_${hid}`, pid:p.id, pname:p.name, ico:'🌾',
+          pushOpt({ id:`l_${p.id}_${hid}`, pid:p.id, pname:p.name, ico:'🌾',
             label:l.nm, sub:`成本 ${money(l.cost)} → 收购价 ${money(card.price)}（${money(card.price-l.cost)}）`,
             kind:'land', assetId:hid, ix, price:card.price, marketId, gameId, sessionToken, cardId, marketTurn:g.turnNo });
         });
@@ -622,7 +672,7 @@ function marketOptions(g, card, impact){
       case 'savings':
         ['savings','funds'].forEach(assetKind=>p.assets[assetKind].forEach((s, ix)=>{
           const rate=card.rate==null?1:card.rate,price=Math.round(s.cost*rate),assetId=peekHoldingId(s, `pv-v-${p.id}-${assetKind}-${ix}`);
-          list.push({ id:`v_${p.id}_${assetId}`, pid:p.id, pname:p.name, ico:'🏦',
+          pushOpt({ id:`v_${p.id}_${assetId}`, pid:p.id, pname:p.name, ico:'🏦',
             label:s.nm, sub:`本金 ${money(s.cost)} → 到期兑现 ${money(price)}`,
             kind:'savings', assetKind, assetId, principal:s.cost, rate, marketTurn:g.turnNo, price, marketId, gameId, sessionToken, cardId });
         }));
@@ -634,8 +684,7 @@ function marketOptions(g, card, impact){
 
 function marketPendingDisasters(g, card, impact){
   if(!card || card.kind !== 'disaster') return [];
-  const imp = ensureMarketImpact(g, impact);
-  const plan = E.disasterPlan(g, card, imp);
+  const plan = E.disasterPlan(g, card, impact || null);
   return plan.pendingPids.map(pid=>({ pid, name:g.players[pid] ? g.players[pid].name : '' }));
 }
 
@@ -729,11 +778,26 @@ function doMarketSell(g, opt){
       return { ok:true, proceeds:gain, text:`行权获得 ${money(gain)}` };
     }
     case 'realestate':{
-      const ix = opt.assetId ? p.assets.realEstate.findIndex(re=>re.holdingId===opt.assetId) : -1;
-      if(ix < 0) return { ok:false, msg:'该房产已不在名下，请重新查看行情。' };
-      const re = p.assets.realEstate[ix];
+      if(!opt.assetId || typeof opt.assetId !== 'string') return { ok:false, msg:'房产持仓编号缺失，请重新查看行情。' };
+      if(!opt.propertyId || typeof opt.propertyId !== 'string') return { ok:false, msg:'房产实体编号缺失，不能省略产权标识成交。' };
+      const expectedOptId = `r_${p.id}_${opt.assetId}`;
+      if(opt.id !== expectedOptId) return { ok:false, msg:'报价编号与目标持仓不一致，请重新查看行情。' };
+      const issued = lookupIssuedQuote(g, opt);
+      if(issued){
+        if(issued.pid !== opt.pid || issued.kind !== 'realestate' || issued.assetId !== opt.assetId
+          || issued.propertyId !== opt.propertyId || issued.wholePrice !== opt.wholePrice
+          || issued.price !== opt.price || issued.share !== opt.share
+          || issued.debt !== opt.debt || issued.fee !== opt.fee || issued.proceeds !== opt.proceeds){
+          return { ok:false, msg:'交易请求与原始锁定报价不一致，已拒绝成交。' };
+        }
+      }
+      const matches = [];
+      p.assets.realEstate.forEach((item, i)=>{ if(item && item.holdingId === opt.assetId) matches.push({ item, i }); });
+      if(matches.length === 0) return { ok:false, msg:'该房产已不在名下，请重新查看行情。' };
+      if(matches.length > 1) return { ok:false, msg:'检测到重复的房产持仓编号，无法唯一定位目标房产，请刷新行情后再操作。' };
+      const ix = matches[0].i, re = matches[0].item;
       if(!matchProp(re, card.prop)) return { ok:false, msg:'该房产与当前收购行情不匹配。' };
-      if(opt.propertyId != null && opt.propertyId !== re.propertyId) return { ok:false, msg:'房产实体身份已变更，请重新查看行情。' };
+      if(opt.propertyId !== re.propertyId) return { ok:false, msg:'房产实体身份与报价不一致，请重新查看行情。' };
       if(opt.wholePrice !== card.price) return { ok:false, msg:'房产整套报价已变化，请重新查看行情。' };
       const sale = propertySale(g, re, card.price);
       if(!sale || opt.price !== sale.price) return { ok:false, msg:'房产份额或报价无效。' };
@@ -1157,8 +1221,8 @@ function ftEvent(g, key, amount, ref){
   } else {
     const persisted = g.ftLegacyUsed && g.ftLegacyUsed[sig];
     const seen = ftEventLegacySeen.get(g);
-    if(persisted || (seen && seen.has(sig))){
-      return { ok:false, msg:'存在同名同额自由圈事件，旧版无待办凭据的请求无法区分来源，请使用当前待办凭据确认。' };
+    if(!E.isPendingFromCurrentSession(g, P) || persisted || (seen && seen.has(sig))){
+      return { ok:false, msg:'存在跨恢复或同名同额自由圈事件，旧版无待办凭据的请求无法区分来源，请使用当前待办凭据确认。' };
     }
   }
   const r = E.payCash(p, lockedAmt);
@@ -1568,10 +1632,11 @@ function buyDealJoint(g, card, parts){
     return { ok:false, msg:'当前没有待决定的投资机会，不能执行联合购买。' };
   }
   if(P.flow && P.flow.view === 'choices') return { ok:false, msg:'请先选定当前投资机会卡片后再联合购买。' };
-  if(!P.deal || !E.dealMatchesPending(g, P, card) || !sameLockedDeal(P.deal, card, g)){
+  if(!P.deal || !E.dealMatchesPending(g, P, card) || !sameLockedDeal(P.deal, card, g, P)){
     return { ok:false, msg:'提交的投资卡与当前待决定机会不一致或凭据已过期，已拒绝联合购买。' };
   }
-  const deal = E.priceDeal(g, P.deal);
+  const baseTerms = (E.lockedDealTerms && E.lockedDealTerms(g, P, P.deal)) || P.deal;
+  const deal = E.priceDeal(g, baseTerms);
   if(!deal || deal.kind !== 'realestate' || !deal.joint) return { ok:false, msg:'该资产不支持多人联合购买。' };
   if(!Array.isArray(parts) || !parts.length) return { ok:false, msg:'请至少选择一位有效的合购出资人。' };
   const total = dealCost(g, deal, 1);

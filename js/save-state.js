@@ -204,6 +204,7 @@ function prepare(text){
   if(E.rotateSessionToken) E.rotateSessionToken(data.g);
   const priorRepairs=data.g.recovery?data.g.recovery.entries.length:0;
   E.restoreRandom(data.g);E.migrateTime(data.g);
+  if(E.dedupeHoldingIds) E.dedupeHoldingIds(data.g);
   data.g.players.forEach(p=>ASSETS.forEach(kind=>p.assets[kind].forEach(item=>E.holdingId(data.g,item))));
   reconcileReceipts(data.g);
   data.autoRepairs=(data.g.recovery?data.g.recovery.entries.length:0)-priorRepairs;
@@ -270,6 +271,13 @@ function repairStatus(g){
       rows.push(p.name+'：旧组合融资待拆分，可按凭据转入对应房产或清理已售重复余额。');
     if(p.trackLegacy)rows.push(p.name+'：财富历史不完整，可从同一局的历史备份补入现存记录。');
   });
+  if(g.assetMarket && g.assetMarket.properties){
+    Object.values(g.assetMarket.properties).forEach(prop=>{
+      if(prop && prop.legacyRentUncertain){
+        rows.push(`旧档共有房产「${prop.nm}」租金待核对：${prop.legacyRentUncertain.missing}；${prop.legacyRentUncertain.impact}。`);
+      }
+    });
+  }
   if(g.rngMigrated)rows.push('旧档原随机序列缺失；现已固定后续进度，不影响继续游戏。');
   return rows;
 }

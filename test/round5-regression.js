@@ -680,6 +680,7 @@ runGroup('R5-I', 'I1–I2 真实69→70破产后乙排第1/甲标已出局(null)
 
 /* ==================== R5-J · 真实重跑 288 局、全量 JSON/SHA256/表格/个案校验 + 4 项反向改错验证 ==================== */
 runGroup('R5-J', 'J1–J2 新跑 288 局全量比对提交 JSON、7 个源码摘要、逐行 Markdown 表格与个案，并验证 4 类改错必检出', () => {
+  const { verifyConsistency } = require(path.join(ROOT, 'test', 'lib', 'verify-consistency.cjs'));
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-r5-j-'));
   try {
     const freshPath = path.join(tmpDir, 'fresh.json');
@@ -688,63 +689,10 @@ runGroup('R5-J', 'J1–J2 新跑 288 局全量比对提交 JSON、7 个源码摘
     const committed = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', '游戏平衡核验数据.json'), 'utf8'));
     const md = fs.readFileSync(path.join(ROOT, 'docs', '游戏平衡核验.md'), 'utf8');
 
-    function verifyConsistency(freshObj, committedObj, mdText) {
-      const copyCommitted = JSON.parse(JSON.stringify(committedObj));
-      const ver = copyCommitted.verification;
-      assert(ver && ver.fileSha256, '缺少 verification.fileSha256');
-      delete copyCommitted.verification;
-      assert.deepEqual(freshObj, copyCommitted, '新跑审计输出与提交 JSON 主体不一致');
-
-      const requiredFiles = ['js/data-careers.js', 'js/data-board.js', 'js/data-cards-101.js', 'js/data-cards-202.js', 'js/engine.js', 'js/engine-actions.js', 'tools/audit-balance.js'];
-      for (const f of requiredFiles) {
-        assert(ver.fileSha256[f], `缺少 ${f} 摘要`);
-        const actualSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, f))).digest('hex');
-        assert.equal(ver.fileSha256[f], actualSha, `${f} SHA-256 摘要不匹配`);
-      }
-
-      const rows = freshObj.rows;
-      assert.equal(rows.length, 288);
-      assert.equal(new Set(rows.map(r => `${r.rule}|${r.policy}|${r.career}|${r.seed}`)).size, 288);
-      assert(rows.every(r => !r.capped && !r.deadlock && !r.unresolvedNegCash));
-
-      // 逐行校验 4 个规则/策略汇总表行
-      for (const z of freshObj.summary) {
-        const grp = rows.filter(r => r.rule === z.rule && r.policy === z.policy);
-        const ages = grp.filter(r => r.escapeAge != null).map(r => r.escapeAge).sort((a, b) => a - b);
-        const rowLine = `| ${z.rule} / ${z.policy} | ${grp.length} | ${ages.length} | ${ages[Math.floor(ages.length / 2)]} | ${grp.filter(r => r.bankrupt).length} | 0 | 0 / 0 | ${grp.filter(r => r.dream).length} | ${grp.filter(r => r.empire).length} |`;
-        assert(mdText.includes(rowLine), `Markdown 汇总表缺少或错写行：${rowLine}`);
-      }
-
-      // 独立重算四职业六分类 + 合计 + 个案所在行
-      const total6 = [0, 0, 0, 0, 0, 0];
-      for (const rec of freshObj.lowIncome202) {
-        const grp = rows.filter(r => r.rule === '202' && r.career === rec.career);
-        assert.equal(grp.length, 12);
-        const sub = [0, 0, 0, 0, 0, 0];
-        for (const r of grp) {
-          const a = r.firstDeficitTurn, b = r.firstInvestTurn;
-          const idx = (a == null) ? (b == null ? 5 : 1) : (b == null ? 0 : a < b ? 2 : a > b ? 3 : 4);
-          sub[idx]++; total6[idx]++;
-          if (b != null) {
-            const caseLine = mdText.split('\n').find(l => l.includes(String(r.seed)));
-            assert(caseLine, `Markdown 缺少个案种子 ${r.seed}`);
-            assert(caseLine.includes(rec.career) && caseLine.includes(r.policy), `个案行 ${r.seed} 缺少职业或策略`);
-            assert(caseLine.includes(`${r.firstInvestAge} 岁 / 第 ${r.firstInvestTurn} 回合`), `个案 ${r.seed} 投资时间不匹配`);
-            assert(caseLine.includes(`${r.firstDeficitAge} 岁 / 第 ${r.firstDeficitTurn} 回合`), `个案 ${r.seed} 缺口时间不匹配`);
-          }
-        }
-        assert.deepEqual(sub, ['deficitOnly', 'investOnly', 'deficitBeforeInvest', 'investBeforeDeficit', 'sameTurn', 'neither'].map(k => rec.orderCounts[k]));
-        const careerLine = mdText.split('\n').find(l => l.startsWith(`| ${rec.career} |`));
-        assert(careerLine && careerLine.includes(sub.join(' / ')), `Markdown 职业行 ${rec.career} 六分类不匹配`);
-      }
-      assert.deepEqual(total6, [46, 0, 1, 1, 0, 0]);
-      assert(mdText.includes(total6.join(' / ')), 'Markdown 缺少合计六分类 46 / 0 / 1 / 1 / 0 / 0');
-    }
-
     // 正向校验真实当前输出
     verifyConsistency(fresh, committed, md);
 
-    // 反向改错测试（仅改内存副本，绝不污染原件）：4 类篡改全部必须抛出异常
+    // 反向改错测试（仅改内存副本，绝不污染原件）：全部必须抛出异常
     // 1) 改错一格表格
     assert.throws(() => verifyConsistency(fresh, committed, md.replace('| 101 / hold | 72 | 53 |', '| 101 / hold | 72 | 52 |')));
     // 2) 交换两个个案种子

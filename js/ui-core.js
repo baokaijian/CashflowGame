@@ -271,7 +271,13 @@ function renderAssets(p, g){
   const a = p.assets;
   const blocks = [];
   if(a.stocks.length) blocks.push(a.stocks.map(s=>assetLine(`${s.symbol} ${s.shares} 股`, `取得总成本 ${money(s.shares*s.cost)}（单价约 ¥${Number(s.cost).toLocaleString('en-US',{maximumFractionDigits:6})}/股） · ${g?`参考市值 ${money(E.appraiseAsset(g,'stocks',s).value)}`:`账面 ${money(s.shares*s.cost)}`}`)).join(''));
-  if(a.realEstate.length) blocks.push(a.realEstate.map(r=>assetLine(r.nm, `首付 ${money(r.dp)} · 本人购入总价 ${money(r.cost)} · 项目融资余额 ${money(E.projectDebt(r))}${g?` · 本人参考估值 ${money(E.propertyValue(g,r))}`:''} · 房租净收入 ${money(E.assetCashflow(r))}/月 · ${operationMeta('realEstate',r)} · 编号 ${r.propertyId||'待登记'}`)).join(''));
+  if(a.realEstate.length) blocks.push(a.realEstate.map(r=>{
+    const prop = g && g.assetMarket && g.assetMarket.properties && g.assetMarket.properties[r.propertyId];
+    const rentWarn = prop && prop.legacyRentUncertain
+      ? ` · ⚠️ 旧档租金待核对（${prop.legacyRentUncertain.missing}；采用整套毛租金 ¥${prop.legacyRentUncertain.adoptedRent}，${prop.legacyRentUncertain.impact}）`
+      : '';
+    return assetLine(r.nm, `首付 ${money(r.dp)} · 本人购入总价 ${money(r.cost)} · 项目融资余额 ${money(E.projectDebt(r))}${g?` · 本人参考估值 ${money(E.propertyValue(g,r))}`:''} · 房租净收入 ${money(E.assetCashflow(r))}/月 · ${operationMeta('realEstate',r)} · 编号 ${r.propertyId||'待登记'}${rentWarn}`);
+  }).join(''));
   if(a.business.length) blocks.push(a.business.map(b=>assetLine(b.nm, `投入 ${money(b.cost)} · +${money(b.cf)}/月 · ${operationMeta('business',b)}`)).join(''));
   if(a.ftBusiness.length) blocks.push(a.ftBusiness.map(b=>assetLine(b.nm, `投入 ${money(b.cost)} · +${money(b.cf)}/月 · ${operationMeta('ftBusiness',b)}`)).join(''));
   if(a.savings.length) blocks.push(a.savings.map(s=>assetLine(s.nm, `本金 ${money(s.cost)} · +${money(s.interest)}/月`)).join(''));

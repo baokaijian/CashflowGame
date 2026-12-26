@@ -41,7 +41,7 @@ function outcomeOf(g, p){
       title: giveUp ? '主动认输' : (bought ? '资产被买断' : '破产出局'),
       tone: giveUp ? 'warn' : 'bad',
       desc: giveUp
-        ? '你在局势还可控时主动退出本局。与破产不同，认输不清算资产 —— 名下的资产与负债完整保留，最终仍按净资产计入排名。'
+        ? '你在局势还可控时主动退出本局。主动认输后保留资产与负债，不执行破产清算，不计入有效名次（仍可查看账面净资产）。'
         : (bought
           ? '对手以 1.5 倍溢价买断了你的全部资产，你失去了产生现金流的来源。'
           : '本局已按破产规则清算并退出。请结合退出前的缺口与交易记录核对原因，清算后的余额不代表当时的财务状态。')
@@ -511,6 +511,13 @@ function download(name, text, mime){
   setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 0);
 }
 const stripTags = s => String(s).replace(/<\/?b>/g, '').replace(/<br\s*\/?>/g, ' ');
+function displayMilestoneText(text){
+  if(typeof text !== 'string') return '';
+  if(text.includes('按净资产计入排名')){
+    return text.replace('按净资产计入排名', '历史旧版口径；现行规则不计入有效名次');
+  }
+  return text;
+}
 const mdCell = s => stripTags(s).replace(/\|/g, '\\|').replace(/\n+/g, ' ');
 
 function maskedOpponent(g, p){
@@ -619,7 +626,7 @@ function exportMarkdown(g){
       L.push('');
       L.push('| 轮次 | 事件 |');
       L.push('| --- | --- |');
-      ms.forEach(x=> L.push(`| 第 ${x.round} 轮 | ${mdCell(x.text)} |`));
+      ms.forEach(x=> L.push(`| 第 ${x.round} 轮 | ${mdCell(displayMilestoneText(x.text))} |`));
       L.push('');
     }
   });
@@ -800,7 +807,7 @@ function reportHTML(g, pid){
   const tlHTML = tl.length
     ? tl.map(x=>`<div class="sum-tl__i sum-tl__i--${x.kind}">
         <span class="sum-tl__r">第 ${x.round} 轮</span>
-        <span class="sum-tl__t">${esc(x.text)}</span></div>`).join('')
+        <span class="sum-tl__t">${esc(displayMilestoneText(x.text))}</span></div>`).join('')
     : '<p class="muted">本局还没有记录到关键决策节点。</p>';
 
   const adviceHTML = advice.map((a, i)=>`<div class="sum-adv">

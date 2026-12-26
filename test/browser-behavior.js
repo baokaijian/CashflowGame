@@ -1877,6 +1877,162 @@ window.addEventListener('load', function(){
     var js=JSON.parse(Su.exportJSON(g)),md=Su.exportMarkdown(g);
     ok(g.winner===1&&firstPid===1&&wTxt.indexOf('第 null 名')<0&&wTxt.indexOf('已出局')>=0&&js.players[1].rank.position===1&&js.players[0].rank.position===null&&md.indexOf('第 null 名')<0,'[R5-I] 69→70 破产后战绩首行展示胜者乙第 1 名、甲标已出局且 JSON/Markdown 均无第 null 名');
     window.UI.closeModal();
+  });
+
+  step('BO 六轮A：CF2 三人合购 M28 界面逐份出售整元守恒 ¥2,795,000 + 旧档认输残留不覆盖 M29',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BO. 六轮A 共有房产出售整元守恒与认输旧档保护 ===');
+    var E=window.Engine,A=window.Act,S=window.SaveState;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:3,seed:42,names:['甲','乙','丙'],showAll:true});
+    var g=window.Game.g,cf2=window.DECK_CASHFLOW.find(function(x){return x.id==='cf2';}),m28=window.DECK_MARKET_202.find(function(x){return x.id==='m28';});
+    g.players.forEach(function(pl){pl.cash=2000000;pl.energy=100;Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});});
+    g.decks.cashflow.draw.push(cf2);
+    E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow']});
+    window.UiPending.showPending();
+    q('#modal [data-k="cashflow"]').click();
+    for(var j=1;j<3;j++){
+      q('#modal [data-jp="'+j+'"]').click();
+      var inp=q('#modal [data-jamt="'+j+'"]');inp.value='100001';inp.dispatchEvent(new Event('input'));
+    }
+    q('#modal [data-buy]').click();
+    E.setPending(g,{type:'market',card:m28,p:0,title:'市场行情',ico:'📈'});
+    window.UiPending.showPending();
+    var vals=g.players.map(function(pl){return E.propertyValue(g,pl.assets.realEstate[0]);});
+    for(var k=0;k<3;k++)q('#modal [data-sell]').click();
+    var sold=g.assetMarket.trades.filter(function(t){return t.type==='卖出';}).map(function(t){return t.price;});
+    var sumSold=sold.reduce(function(a,b){return a+b;},0);
+    q('#modal [data-ok]').click();window.UI.closeModal();
+    ok(sumSold===2795000&&vals.join(',')==='2072770,361115,361115'&&sold.join(',')==='2072770,361115,361115','[R6-A] CF2 三人合购 M28 界面逐份卖出毛价 ¥2,072,770/¥361,115/¥361,115 与估值完全守恒 ¥2,795,000');
+  });
+
+  step('BP 六轮C/S：CG4 配 M12 选 200 股明示受让 100 股及费用实时刷新，原卡不可改价且隐私不泄露余额',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BP. 六轮C/S 股票受让数量与费用明细及原卡保护 ===');
+    var E=window.Engine,A=window.Act;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:false});
+    var g=window.Game.g,cg4=window.DECK_CAPGAIN.find(function(x){return x.id==='cg4';}),m12=window.DECK_MARKET_202.find(function(x){return x.id==='m12';});
+    g.players.forEach(function(pl){pl.cash=2000000;pl.energy=100;Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});});
+    g.decks.capgain.draw.push(cg4);
+    E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow'],market:m12});
+    window.UiPending.showPending();
+    q('#modal [data-market]').click();q('#modal [data-ok]').click();q('#modal [data-k="capgain"]').click();
+    var imm=(Reflect.set(g.pending.deal,'price',1)===false&&g.pending.deal.price===75);
+    q('#modal [data-plus]').click();
+    var qtyVal=q('#modal #qty').value,needTxt=q('#modal #needCost').textContent;
+    var sumEl=q('#modal [data-sell-summary="1"]');
+    var sumBefore=sumEl?sumEl.textContent:'';
+    var spInp=q('#modal [data-sp="1"]');
+    spInp.value='0';spInp.dispatchEvent(new Event('input'));
+    var sumZero=sumEl?sumEl.textContent:'';
+    spInp.value='1000';spInp.dispatchEvent(new Event('input'));
+    var sum1000=sumEl?sumEl.textContent:'';
+    var sellRowTxt=(q('#modal [data-sellto="1"]').closest('.rowlist').innerText||'');
+    var noCashLeak=(sellRowTxt.indexOf('2,000,000')<0);
+    var btn=q('#modal [data-sellto="1"]');btn.click();btn.click();
+    ok(imm&&qtyVal==='200'&&needTxt==='¥15,000'&&sumBefore.indexOf('100 股')>=0&&sumBefore.indexOf('¥8,500')>=0&&sumZero.indexOf('¥7,500')>=0&&sum1000.indexOf('¥8,500')>=0&&noCashLeak&&g.players[0].cash===2001000&&g.players[1].cash===1991500&&g.players[1].assets.stocks[0].shares===100,'[R6-C] CG4×M12 选 200 股明示受让 100 股与 ¥7,500+¥1,000=¥8,500 并随费用实时刷新，原卡不可改价且隐私隐藏对手余额');
+    window.UI.closeModal();
+  });
+
+  step('BQ 六轮D：CF1 原卡不可原地改首付，正常界面合购成功一次且连点/旧按钮无效',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BQ. 六轮D 合购原卡不可改价保护 ===');
+    var E=window.Engine,A=window.Act;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';});
+    g.players.forEach(function(pl){pl.cash=1000000;pl.energy=100;Object.keys(pl.assets).forEach(function(k){pl.assets[k]=[];});});
+    g.decks.cashflow.draw.push(cf1);
+    E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow']});
+    window.UiPending.showPending();
+    q('#modal [data-k="cashflow"]').click();
+    var card=g.pending.deal;
+    var frozen=(Reflect.set(card,'dp',100001)===false&&card.dp===387000);
+    var fakeRejected=(A.buyDealJoint(g,Object.assign({},card,{dp:100001}),[{id:1,amt:100000}]).ok===false);
+    q('#modal [data-jp="1"]').click();
+    var inp=q('#modal [data-jamt="1"]');inp.value='100000';inp.dispatchEvent(new Event('input'));
+    var buyBtn=q('#modal [data-buy]');buyBtn.click();buyBtn.click();
+    ok(frozen&&fakeRejected&&g.players[0].cash===713000&&g.players[1].cash===900000&&g.players[0].assets.realEstate.length===1,'[R6-D] CF1 原卡首付冻结不可改且复制篡改拒扣，界面合购一次准确扣至 ¥713,000/¥900,000');
+    window.UI.closeModal();
+  });
+
+  step('BR 六轮E：_consumed=true 已付款税务待办恢复推进不卡死，未付对照正常付款且同轮新建待办不撞号',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BR. 六轮E 已付待办恢复清理与同轮唯一编号 ===');
+    var E=window.Engine,A=window.Act,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'solo',count:1,seed:42,names:['甲'],showAll:true});
+    var g=window.Game.g,p=g.players[0];p.inFT=true;p.cash=20000;
+    E.resolveSpace(g,p,{space:{t:'taxaudit'},deficit:0});
+    var ev=g.pending;
+    A.ftEvent(g,ev.key,ev.amount,{pendingId:ev.pendingId,sessionToken:E.sessionToken(g)});
+    U.saveState();var rOk=U.tryRestore();
+    var afterPaidCleared=(rOk&&window.Game.g.pending===null&&window.Game.g.players[0].cash===10000&&window.Game.g.players[0].stats.forcedCount===1);
+    var p2=E.setPending(window.Game.g,{type:'ftEvent',key:'taxaudit',ev:window.FT_EVENTS.taxaudit,amount:1000});
+    var uniq=(p2.pendingId&&p2.pendingId!==ev.pendingId);
+    window.UiPending.showPending();
+    q('#modal [data-ok]').click();
+    ok(afterPaidCleared&&uniq&&window.Game.g.players[0].cash===9000&&window.Game.g.players[0].stats.forcedCount===2&&window.Game.g.pending===null,'[R6-E] 已付 _consumed=true 待办恢复自动清理不卡死，同轮新事件编号唯一并成功付款一次');
+    window.UI.closeModal();
+  });
+
+  step('BS 六轮F：残缺 {applied:true}/{used:{0:1}} 行情双恢复纯只读预览不增 next，正式执行后正常成交',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BS. 六轮F 残缺行情双恢复纯只读预览 ===');
+    var E=window.Engine,A=window.Act,S=window.SaveState;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,m36=window.DECK_MARKET_202.find(function(x){return x.id==='m36';});
+    g.players[0].cash=1000000;g.players[0].assets.business=[{nm:'汽车经销店',cost:258000,cf:2150}];
+    E.setPending(g,{type:'market',card:m36,impact:{applied:true}});
+    var gR=S.prepare(S.encode(g,{rolled:true},true)).g;
+    gR=S.prepare(S.encode(gR,{rolled:true},true)).g;
+    var snap0=JSON.stringify(gR),n0=gR.assetMarket.next;
+    var preOpts=A.marketOptions(gR,m36);
+    var pure1=(JSON.stringify(gR)===snap0&&gR.assetMarket.next===n0&&preOpts.length===1&&A.marketSell(gR,preOpts[0]).ok===false);
+    var imp=A.marketImpact(gR,m36);
+    var soldOk=(A.marketSell(gR,imp.options[0]).ok===true&&gR.players[0].cash===1567600);
+    // 已用名额残缺对象预览 0 选项且不写字段
+    var gU=window.Game.g;gU.players[0].assets.business=[{nm:'汽车经销店',cost:258000,cf:2150}];
+    E.setPending(gU,{type:'opportunity202',market:m36,choices:['capgain','cashflow'],impact:{used:{0:1}}});
+    A.opportunityState(gU);
+    var gUR=S.prepare(S.encode(gU,{rolled:true},true)).g;
+    var snapU=JSON.stringify(gUR);
+    var usedOpts=A.marketOptions(gUR,m36);
+    var pure2=(JSON.stringify(gUR)===snapU&&usedOpts.length===0);
+    ok(pure1&&soldOk&&pure2,'[R6-F] {applied:true} 与 {used:{0:1}} 残缺行情恢复后预览逐字节纯只读，正式应用后合法成交 ¥567,600');
+    window.UI.closeModal();
+  });
+
+  step('BT 六轮G：重复 holdingId 两套 CF1 恢复去重，点第二项准确卖第二套到账 ¥1,022,000 保留第一套',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BT. 六轮G 重复持仓号恢复去重与精准出售 ===');
+    var E=window.Engine,U=window.UiGame;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g,p=g.players[0],cf1=window.DECK_CASHFLOW.find(function(x){return x.id==='cf1';}),m27=window.DECK_MARKET_202.find(function(x){return x.id==='m27';});
+    p.cash=2000000;p.energy=100;p.assets.realEstate=[];
+    for(var n=0;n<2;n++){
+      g.decks.cashflow.draw.push(cf1);
+      E.setPending(g,{type:'opportunity202',choices:['capgain','cashflow']});
+      window.UiPending.showPending();q('#modal [data-k="cashflow"]').click();q('#modal [data-buy]').click();
+    }
+    p.assets.realEstate[1].projectDebt=913000;
+    p.assets.realEstate[1].holdingId=p.assets.realEstate[0].holdingId;
+    var p0Id=p.assets.realEstate[0].propertyId;
+    E.setPending(g,{type:'market',card:m27,p:0,title:'市场行情',ico:'📈'});
+    U.saveState();U.tryRestore();
+    var p2=window.Game.g.players[0];
+    var btns=qs('#modal [data-sell]');
+    var ids=btns.map(function(b){return b.dataset.sell;});
+    var before=p2.cash;
+    btns[1].click();
+    ok(btns.length===2&&ids[0]!==ids[1]&&p2.cash-before===1022000&&p2.assets.realEstate.length===1&&p2.assets.realEstate[0].propertyId===p0Id,'[R6-G] 重复 holdingId 恢复自动去重，点击第二个出售按钮准确卖出第二套到账 ¥1,022,000 并保留第一套');
+    q('#modal [data-ok]').click();window.UI.closeModal();
+  });
+
+  step('BU 六轮I：主动认输确认框、规则说明、复盘、Markdown 与 JSON 全流程统一「不计入有效名次」',function(){return true;},function(){
+    OUT.push('');OUT.push('=== BU. 六轮I 主动认输全流程统一口径 ===');
+    var U=window.UiGame,Su=window.UiSummary;
+    window.UI.closeModal();window.startGame({rule:'202',mode:'age',count:2,seed:42,names:['甲','乙'],showAll:true});
+    var g=window.Game.g;
+    var rulesEl=document.querySelector('#paneRules');var rulesTxt=rulesEl?rulesEl.textContent:'';
+    U.onMenu('surrender');var dlgTxt=q('#modal .modal__body').textContent;
+    q('#modal [data-ok]').click();
+    var js=JSON.parse(Su.exportJSON(g)),md=Su.exportMarkdown(g);
+    var allTxt=rulesTxt+dlgTxt+md;
+    ok(g.players[0].out&&g.players[0].outReason==='主动认输'&&js.players[0].rank.eligible===false&&js.players[0].rank.position===null&&js.players[0].rank.of===1&&rulesTxt.indexOf('不计入有效名次')>=0&&dlgTxt.indexOf('不计入有效名次')>=0&&md.indexOf('不计入有效名次')>=0&&!/按净资产计入排名|第 null 名/.test(allTxt),'[R6-I] 规则说明、认输确认框、复盘、Markdown 与 JSON 全流程统一「不计入有效名次」且无旧文案矛盾');
+    window.UI.closeModal();
+    OUT.push('ROUND6_UI_COMPLETE');
     OUT.push('ROUND5_ALL_GROUPS_COMPLETE');
   });
 

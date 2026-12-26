@@ -332,6 +332,7 @@ function showDealCard(g, p, card, P){
 
   const qtyHtml = unitDeal ? `
     <div class="sec__title">购买数量（${card.min} — ${card.max}）</div>
+    <p class="hint">此数量仅影响你本人购买；若把投资卡卖给其他玩家，受让人固定按最低数量（${card.min} ${card.kind==='stock'?'股':'单位'}）承接。</p>
     <div class="number-row">
       <div class="stepper"><button data-minus>−</button>
         <input id="qty" type="number" value="${card.min}" min="${card.min}" max="${card.max}" step="${card.kind==='collectible'?10:100}">
@@ -370,12 +371,22 @@ function showDealCard(g, p, card, P){
      （机构完全可以自己找项目，不必为你「看过一眼」付费）。
      多人模式照常可以卖给其他玩家。 */
   const sellOthers = others.filter(x=>!E.isPaused(x));
+  const sellMinQty = unitDeal ? (card.min || 1) : 1;
+  const sellUnit = card.kind === 'stock' ? '股' : (unitDeal ? '单位' : '');
+  const sellDealCost = A.dealCost(g, card, sellMinQty);
+  const sellSummaryText = fee => {
+    if(!Number.isSafeInteger(fee) || fee < 0) return '转让费须为非负整数';
+    const total = sellDealCost + fee;
+    return unitDeal
+      ? `受让固定 ${sellMinQty} ${sellUnit} × ${money(card.price)}，买入款 ${money(sellDealCost)} + 转让费 ${money(fee)} = 合计 ${money(total)}`
+      : `受让买入款 ${money(sellDealCost)} + 转让费 ${money(fee)} = 合计 ${money(total)}`;
+  };
   const sellHtml = (!solo && sellOthers.length) ? `
     <div class="sec__title" style="margin-top:12px">把投资卡卖给其他玩家</div>
-    <p class="hint">自己买不起时，可以把抽到的投资卡出售给其他玩家换取现金（对方需自付首付）。</p>
+    <p class="hint">自己买不起时，可以把抽到的投资卡出售给其他玩家换取现金（对方需自付买入款与转让费${unitDeal ? `；固定按最低 ${sellMinQty} ${sellUnit}承接，不受上方本人买入数量影响` : ''}）。</p>
     <div class="rowlist">
-      ${sellOthers.map(o=>`<div class="rowlist__row">
-        <span>${o.icon} ${esc(o.name)}${maskOpp(o.id) ? '' : `（现金 ${money(o.cash)}）`}</span>
+      ${sellOthers.map(o=>`<div class="rowlist__row" style="flex-wrap:wrap;gap:6px">
+        <span style="flex:1 1 200px">${o.icon} ${esc(o.name)}${maskOpp(o.id) ? '' : `（现金 ${money(o.cash)}）`}<br><span class="hint" data-sell-summary="${o.id}">${esc(sellSummaryText(1000))}</span></span>
         <span><input type="number" class="textfield" style="width:110px;padding:6px 8px" data-sp="${o.id}" value="1000" step="500" min="0">
         <button class="btn btn--s btn--outline" data-sellto="${o.id}">出售</button></span>
       </div>`).join('')}
@@ -456,6 +467,17 @@ function showDealCard(g, p, card, P){
       $$('[name=orgPlan]',m).forEach(r=>r.onchange=upd);
       upd();
       $$('[data-jamt]',m).forEach(inp=>{ inp.oninput = upd; });
+      $$('[data-sp]',m).forEach(inp=>{
+        inp.oninput = ()=>{
+          const oid = inp.dataset.sp;
+          const sumEl = $('[data-sell-summary="'+oid+'"]', m);
+          if(!sumEl) return;
+          const raw = String(inp.value ?? '').trim();
+          const fee = raw === '' ? NaN : Number(raw);
+          sumEl.textContent = sellSummaryText(fee);
+          sumEl.classList.toggle('neg', !Number.isSafeInteger(fee) || fee < 0);
+        };
+      });
       $('[data-return-choices]',m).onclick=()=>{if(!activeInvestment(g,P,m,token))return;P.flow.view='choices';showPending();window.UiGame.saveState();};
       $('[data-pass]',m).onclick = ()=>{
         if(submitted || !activeInvestment(g,P,m,token)) return;
@@ -560,7 +582,7 @@ function checkEscapePrompt(g, p){
 /* ------------------------------ 市场行情 ------------------------------ */
 function showMarket(g, p, P, viewerPidArg, completedViewerName){
   if(g.over){ U.closeModal(); return; }
-  if(!E.isMarketImpactApplied(g, P, P.card)) P.impact = A.marketImpact(g, P.card);
+  if(!E.isMarketImpactApplied(g, P, P.card) || !(P.impact && P.impact.id)) P.impact = A.marketImpact(g, P.card);
   if(!P.quoteRecorded){A.applyMarketQuote(g,P.card);P.quoteRecorded=true;}
   if(E.hasPendingDebts(g)){
     E.activatePendingDebt(g);
@@ -694,8 +716,12 @@ function showMarket(g, p, P, viewerPidArg, completedViewerName){
       $$('[data-sell]',m).forEach(b=>b.onclick=()=>{
         // 重绘、关闭弹层或恢复存档后，旧按钮不能再次提交，也不能操作另一局的状态。
         if(b.disabled || !U.isModalActive(token) || !b.isConnected || G().g!==g || g.pending!==P) return;
-        const o = opt.find(x=>String(x.id)===b.dataset.sell);
-        if(!o) return;
+        const matches = opt.filter(x=>String(x.id)===b.dataset.sell);
+        if(matches.length !== 1){
+          showMarket(g,p,P,activeViewer);
+          return U.toast(matches.length > 1 ? '检测到重复持仓编号，已拒绝模糊出售，请刷新后再试。' : '该交易选项已失效，请重新查看行情。', 'err');
+        }
+        const o = matches[0];
         b.disabled=true;
         const r = A.marketSell(g, o);
         if(!r.ok){
@@ -1156,6 +1182,10 @@ function showDream(g, p, P){
 
 /* ------------------------------ 财务自由圈：特殊格 ------------------------------ */
 function showFTEvent(g, p, P){
+  if(P && P._consumed){
+    finishTurnAction();
+    return;
+  }
   const ev = P.ev;
   const amount = P.amount || 0;                  /* 落格时已锁定的金额，与实际扣款一致 */
   const enough = p.cash >= amount;

@@ -1010,6 +1010,60 @@ function registerProperty(g, p, item, propertyId, wholeSpec){
   }
   return prop;
 }
+function allocatePropertySlice(g, item, wholePrice){
+  if(!Number.isFinite(wholePrice) || wholePrice < 0) return 0;
+  const share = holdingShare(item);
+  if(!g || !item || !item.propertyId || !Array.isArray(g.players)){
+    return Math.max(0, Math.round(wholePrice * share));
+  }
+  const m = g.assetMarket;
+  const slots = [];
+  for(let i = 0; i < g.players.length; i++){
+    const pl = g.players[i];
+    if(!pl || !pl.assets || !Array.isArray(pl.assets.realEstate)) continue;
+    for(let j = 0; j < pl.assets.realEstate.length; j++){
+      const r = pl.assets.realEstate[j];
+      if(r && r.propertyId === item.propertyId){
+        slots.push({
+          kind: 'held',
+          owner: pl.id,
+          hid: String(r.holdingId || `h-${pl.id}-${j}`),
+          share: holdingShare(r),
+          ref: r
+        });
+      }
+    }
+  }
+  if(m && Array.isArray(m.listings)){
+    m.listings.forEach((l, li)=>{
+      if(l && l.status === 'listed' && l.propertyId === item.propertyId && l.share > 0){
+        slots.push({
+          kind: 'listed',
+          owner: l.soldBy != null ? l.soldBy : 999999,
+          hid: String(l.sourceHoldingId || l.id || `l-${li}`),
+          share: numOr(l.share),
+          ref: l
+        });
+      }
+    });
+  }
+  slots.sort((a, b)=>(a.owner - b.owner) || (a.hid < b.hid ? -1 : a.hid > b.hid ? 1 : 0));
+  let idx = slots.findIndex(s=>s.kind === 'held' && s.ref === item);
+  if(idx < 0 && item._listingId){
+    idx = slots.findIndex(s=>s.kind === 'listed' && s.ref && s.ref.id === item._listingId);
+  }
+  if(idx < 0){
+    return Math.max(0, Math.round(wholePrice * share));
+  }
+  const totalShare = slots.reduce((s, x)=>s + x.share, 0);
+  if(totalShare < 1 - 1e-6){
+    slots.push({ kind:'rem', owner:1e9, hid:'~rem', share:1 - totalShare, ref:null });
+  }
+  const shares = slots.map(s=>s.share);
+  const weightSum = shares.reduce((s, v)=>s + v, 0);
+  const allocTotal = Math.max(0, Math.round(wholePrice * (weightSum > 1 + 1e-6 ? 1 : weightSum)));
+  return splitInt(allocTotal, shares)[idx];
+}
 function propertyValue(g, item){
   const prop=g && g.assetMarket && g.assetMarket.properties[item.propertyId];
   const latest=quoteOf(g,'realEstate',item);
@@ -1021,29 +1075,11 @@ function propertyValue(g, item){
   const price=quote ? quote.price : (prop && prop.referencePrice!=null) ? prop.referencePrice : assetBookOf('realEstate',item)/Math.max(holdingShare(item),1e-9);
   const base=quote ? quote.index : prop ? prop.referenceIndex : 1;
   const wholeVal=Math.max(0, Math.round(price * marketIndex(g,'realEstate') / Math.max(base,0.01)));
-  if(g && item && item.propertyId && Array.isArray(g.players)){
-    const same=[];
-    for(let i=0;i<g.players.length;i++){
-      const pl=g.players[i];
-      if(!pl || !pl.assets || !Array.isArray(pl.assets.realEstate)) continue;
-      for(let j=0;j<pl.assets.realEstate.length;j++){
-        const r=pl.assets.realEstate[j];
-        if(r && r.propertyId===item.propertyId) same.push(r);
-      }
-    }
-    const idx=same.indexOf(item);
-    if(same.length>1 && idx>=0){
-      const shares=same.map(r=>holdingShare(r));
-      const shareSum=shares.reduce((s,v)=>s+v,0);
-      const activeTotal=Math.round(wholeVal * Math.min(1, shareSum));
-      return splitInt(activeTotal, shares)[idx];
-    }
-  }
-  return Math.max(0, Math.round(wholeVal * holdingShare(item)));
+  return allocatePropertySlice(g, item, wholeVal);
 }
 function propertySettlement(g,item,wholePrice){
   if(!Number.isFinite(wholePrice)||wholePrice<0) return null;
-  const share=holdingShare(item), price=Math.round(wholePrice*share), debt=projectDebt(item);
+  const share=holdingShare(item), price=allocatePropertySlice(g, item, wholePrice), debt=projectDebt(item);
   const fee=Math.round(price*Math.max(0,numOr(assetMarket(g).feeRate)));
   return {share,price,debt,fee,gain:price-assetBookOf('realEstate',item)-fee,proceeds:price-debt-fee};
 }
@@ -1054,13 +1090,13 @@ function recordPropertySale(g,p,item,plan,wholePrice,reason,relist=true){
   prop.history.push(record);m.trades.push(record);
   prop.referencePrice=wholePrice;prop.referenceIndex=marketIndex(g,'realEstate');
   prop.referenceRevision=++m.next;
-  if(relist) m.listings.push({id:'listing-'+(++m.next),propertyId:prop.id,share:plan.share,
+  if(relist) m.listings.push({id:'listing-'+(++m.next),propertyId:prop.id,sourceHoldingId:item.holdingId||null,share:plan.share,
     heldYears:numOr(item.heldYears),listedAge:marketAge(g),soldBy:p.id,availableTurn:numOr(g.turnNo)+1,status:'listed'});
 }
 function listingPlan(g,listing){
   const prop=assetMarket(g).properties[listing.propertyId];
   if(!prop || prop.legacyIncomplete || listing.status!=='listed' || numOr(g.turnNo)<listing.availableTurn) return null;
-  const sample={nm:prop.nm,propertyId:prop.id,share:listing.share,cost:prop.referencePrice*listing.share};
+  const sample={nm:prop.nm,propertyId:prop.id,_listingId:listing.id,share:listing.share,cost:prop.referencePrice*listing.share};
   const cost=propertyValue(g,sample), down=Math.max(0,Math.min(1,prop.downRate));
   const dp=Math.round(cost*down),debt=cost-dp,fee=Math.round(cost*Math.max(0,numOr(assetMarket(g).feeRate)));
   const capital=capitalProperty(prop);
@@ -1188,10 +1224,89 @@ function migrateAssets(g){
     prop.capital=capitalProperty(prop);if(prop.capital)prop.rent=0;
   });
   repairLegacyJointProperties(g);
+  dedupeHoldingIds(g);
   return g;
 }
+function dedupeHoldingIds(g){
+  if(!g || !Array.isArray(g.players)) return g;
+  const m = assetMarket(g);
+  const allExisting = new Set();
+  const scan = fn => g.players.forEach(p=>{
+    if(!p || !p.assets) return;
+    ASSET_KINDS.forEach(kind=>{
+      (p.assets[kind] || []).forEach(item=>{
+        if(item && typeof item === 'object') fn(p, kind, item);
+      });
+    });
+  });
+  scan((p, kind, item)=>{
+    if(typeof item.holdingId === 'string' && item.holdingId.trim()){
+      allExisting.add(item.holdingId);
+      const match = /^holding-(\d+)$/.exec(item.holdingId);
+      if(match){
+        const n = Number(match[1]);
+        if(Number.isSafeInteger(n) && n > m.next) m.next = n;
+      }
+    }
+  });
+  const seen = new Set();
+  scan((p, kind, item)=>{
+    const cur = (typeof item.holdingId === 'string' && item.holdingId.trim()) ? item.holdingId : null;
+    if(!cur || seen.has(cur)){
+      let nextId;
+      do{ nextId = 'holding-' + (++m.next); }while(allExisting.has(nextId) || seen.has(nextId));
+      const oldId = cur;
+      item.holdingId = nextId;
+      allExisting.add(nextId);
+      seen.add(nextId);
+      if(kind === 'realEstate' && item.propertyId && m.properties && m.properties[item.propertyId] && oldId){
+        const prop = m.properties[item.propertyId];
+        if(Array.isArray(prop.history)){
+          const rec = prop.history.find(h=>h && h.holdingId === oldId && h.player === p.id && ['买入','存档登记'].includes(h.type));
+          if(rec) rec.holdingId = nextId;
+        }
+      }
+    } else {
+      seen.add(cur);
+    }
+  });
+  return g;
+}
+function findRealEstateCardSpec(nm, sumCost, sumDp){
+  const decks = [window.DECK_CASHFLOW, window.DECK_BIG, window.DECK_SMALL];
+  const matches = [];
+  decks.forEach(deck=>{
+    if(!Array.isArray(deck)) return;
+    deck.forEach(c=>{
+      if(c && c.kind === 'realestate' && !c.capital && c.nm === nm && c.cost === sumCost && c.dp === sumDp && c.rent > 0){
+        matches.push(c);
+      }
+    });
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+function matchRentDeltaChain(ratio){
+  if(!Number.isFinite(ratio) || ratio <= 0) return null;
+  const k = (window.MARKET && window.MARKET.rentToValue) || 0.8;
+  const pcts = Array.isArray(window.DECK_MARKET_202)
+    ? [...new Set(window.DECK_MARKET_202.filter(c=>c && c.kind === 'rentDelta' && Number.isFinite(c.pct)).map(c=>c.pct))]
+    : [-0.20, -0.10, 0.15, 0.30];
+  if(Math.abs(ratio - 1) < 1e-9) return [];
+  const hits1 = pcts.filter(pct=>Math.abs((1 + pct * k) - ratio) < 1e-6);
+  if(hits1.length === 1) return [hits1[0]];
+  if(hits1.length > 1) return null;
+  const hits2 = [];
+  for(let i = 0; i < pcts.length; i++){
+    for(let j = i; j < pcts.length; j++){
+      const prod = (1 + pcts[i] * k) * (1 + pcts[j] * k);
+      if(Math.abs(prod - ratio) < 1e-6) hits2.push([pcts[i], pcts[j]]);
+    }
+  }
+  return hits2.length === 1 ? hits2[0] : null;
+}
 /* 旧版共有房产在首个小份额登记时曾按取整小份额反推整套价与毛租金。
-   仅当同实体存在完整 100% 产权证据且未被后续真实买卖/挂牌覆盖时，一次性校正实体整套快照，不追溯历史现金或已发生行情。 */
+   仅当同实体存在完整 100% 产权证据且未被后续真实买卖/挂牌覆盖时，校正整套成本/首付；
+   绝不把不同时点（如认输/出局残留与已降租在场者）的持仓租金直接相加覆盖真实行情。 */
 function repairLegacyJointProperties(g){
   const m = g && g.assetMarket;
   if(!m || !m.properties) return g;
@@ -1201,22 +1316,75 @@ function repairLegacyJointProperties(g){
     if(listings.some(l=>l && l.propertyId === prop.id)) return;
     const hist = Array.isArray(prop.history) ? prop.history : [];
     if(hist.some(h=>h && !['买入','存档登记'].includes(h.type))) return;
-    const holders = [];
+    const holderRows = [];
     (g.players || []).forEach(pl=>{
       if(!pl || !pl.assets || !Array.isArray(pl.assets.realEstate)) return;
-      pl.assets.realEstate.forEach(r=>{ if(r && r.propertyId === prop.id) holders.push(r); });
+      pl.assets.realEstate.forEach(r=>{ if(r && r.propertyId === prop.id) holderRows.push({ pl, r }); });
     });
-    if(holders.length < 2) return;
-    const shareSum = holders.reduce((s, r)=>s + holdingShare(r), 0);
+    if(holderRows.length < 2) return;
+    const shareSum = holderRows.reduce((s, x)=>s + holdingShare(x.r), 0);
     if(Math.abs(shareSum - 1) >= 1e-6) return;
-    const sumCost = Math.round(holders.reduce((s, r)=>s + assetBookOf('realEstate', r), 0));
-    const sumDp = Math.round(holders.reduce((s, r)=>s + numOr(r.dp), 0));
-    const sumRent = Math.max(0, Math.round(holders.reduce((s, r)=>s + numOrDef(r.rent, numOr(r.cf) + projectDebt(r) * numOrDef(r.financingRate, 0.0041)), 0)));
+    const sumCost = Math.round(holderRows.reduce((s, x)=>s + assetBookOf('realEstate', x.r), 0));
+    const sumDp = Math.round(holderRows.reduce((s, x)=>s + numOr(x.r.dp), 0));
     if(sumCost <= 0) return;
-    if(prop.referencePrice !== sumCost || prop.rent !== sumRent){
+
+    const ratio = marketIndex(g, 'realEstate') / Math.max(prop.referenceIndex || 1, 0.01);
+    const noRentMovement = Math.abs(ratio - 1) < 1e-9;
+    const allActive = holderRows.every(x=>!x.pl.out && !x.pl.finished);
+    const sumRent = Math.max(0, Math.round(holderRows.reduce((s, x)=>s + numOrDef(x.r.rent, numOr(x.r.cf) + projectDebt(x.r) * numOrDef(x.r.financingRate, 0.0041)), 0)));
+
+    if(prop.referencePrice !== sumCost){
       prop.referencePrice = sumCost;
-      prop.rent = sumRent;
       prop.legacyJointRepaired = true;
+    }
+    if(noRentMovement && allActive && sumRent > 0){
+      if(prop.rent !== sumRent){
+        prop.rent = sumRent;
+        prop.legacyJointRepaired = true;
+      }
+    } else if(prop.rent === 0){
+      const cardSpec = findRealEstateCardSpec(prop.nm, sumCost, sumDp);
+      const chain = cardSpec ? matchRentDeltaChain(ratio) : null;
+      const activeHolders = holderRows.filter(x=>!x.pl.out && !x.pl.finished);
+      const activeAllZero = activeHolders.length > 0 && activeHolders.every(x=>numOr(x.r.rent) === 0);
+      if(cardSpec && chain && chain.length > 0 && activeAllZero){
+        let rebuilt = cardSpec.rent;
+        chain.forEach(pct=>{ rebuilt = Math.max(0, Math.round(rebuilt * (1 + pct))); });
+        prop.rent = rebuilt;
+        prop.legacyJointRepaired = true;
+        prop.legacyRentReconstructed = { baseRent: cardSpec.rent, chain, adoptedRent: rebuilt };
+        const shares = activeHolders.map(x=>holdingShare(x.r));
+        const activeShareSum = shares.reduce((s, v)=>s + v, 0);
+        const allocRents = splitInt(Math.round(rebuilt * activeShareSum), shares);
+        const byRate = new Map();
+        activeHolders.forEach((x, idx)=>{
+          x.r.rent = allocRents[idx];
+          const rk = String(x.r.financingRate);
+          const grp = byRate.get(rk) || { rate: x.r.financingRate, items: [] };
+          grp.items.push(x.r);
+          byRate.set(rk, grp);
+        });
+        byRate.forEach(grp=>{
+          const debts = grp.items.map(r=>projectDebt(r));
+          const totalInt = Math.round(debts.reduce((s, d)=>s + d, 0) * grp.rate);
+          const allocInts = splitInt(totalInt, debts);
+          grp.items.forEach((r, i)=>{ r.cf = r.rent - allocInts[i]; });
+        });
+        if(!prop.legacyRentLogged){
+          prop.legacyRentLogged = true;
+          log(g, `旧档共有房产「${prop.nm}」整套毛租金原记录为 ¥0，已依据原卡与已核实租金行情链重建为 ${money(rebuilt)}/月（不追溯历史现金）。`, 'info');
+        }
+      } else {
+        prop.legacyRentUncertain = {
+          missing: '缺少可核实的历史租金行情链或原始整套毛租金依据',
+          adoptedRent: 0,
+          impact: '未擅自恢复未降租原值，当前按整套毛租金 ¥0 计租（仅扣项目利息）'
+        };
+        if(!prop.legacyRentLogged){
+          prop.legacyRentLogged = true;
+          log(g, `旧档共有房产「${prop.nm}」整套毛租金为 ¥0 且证据不足（${prop.legacyRentUncertain.missing}），采用值 ¥0，未擅自恢复未降租原值（当前仅扣项目利息）。`, 'bad');
+        }
+      }
     }
     prop.wholeCost = sumCost;
     prop.wholeDp = sumDp;
@@ -1235,8 +1403,12 @@ function priceDeal(g,card){
   const b = dealBindings.get(card);
   if(b){
     dealBindings.set(priced, b);
+    Object.freeze(priced);
   } else if(g && g.pending && g.pending.deal === card){
     bindDeal(g, g.pending, priced);
+    Object.freeze(priced);
+  } else if(Object.isFrozen(card)){
+    Object.freeze(priced);
   }
   return priced;
 }
@@ -1273,6 +1445,7 @@ function stampAsset(g, item, kind){
   if(item && kind) stampOperation(kind,item);
   if(item && item.buyRound == null) item.buyRound = numOr(g && g.round) || 1;
   if(item && item.heldYears == null) item.heldYears = 0;
+  if(g && item && !item.holdingId) holdingId(g, item);
   return item;
 }
 /* 单项资产的抵押折算比例；只处理已经入账的持有资产。 */
@@ -1739,6 +1912,14 @@ let gameSeq = 0;
 const sessionTokens = new WeakMap();
 const pendingSessions = new WeakMap();
 const dealBindings = new WeakMap();
+const pendingDealTerms = new WeakMap();
+const DEAL_TERM_KEYS = ['id','deck','kind','nm','base','cost','dp','cf','rent','price','interest','capital','joint','tier','opProfile','symbol','min','max','dir','strike','premium','unit','note'];
+function snapshotDealTerms(card){
+  if(!card || typeof card !== 'object') return null;
+  const out = {};
+  DEAL_TERM_KEYS.forEach(k=>{ if(card[k] !== undefined) out[k] = card[k]; });
+  return Object.freeze(out);
+}
 function randomEntropy(){
   try{
     if(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'){
@@ -1773,8 +1954,31 @@ function isPendingFromCurrentSession(g, P){
 }
 function bindDeal(g, P, card){
   if(!g || !P || !card || typeof card !== 'object') return card;
-  dealBindings.set(card, { game:g, pendingId:P.pendingId || null, sessionToken:sessionToken(g), pid:P.p });
+  const terms = snapshotDealTerms(card);
+  dealBindings.set(card, { game:g, pendingId:P.pendingId || null, sessionToken:sessionToken(g), pid:P.p, terms });
+  let map = pendingDealTerms.get(P);
+  if(!map){ map = new Map(); pendingDealTerms.set(P, map); }
+  const key = card.deck || card.id || '__deal__';
+  if(!map.has(key)) map.set(key, terms);
+  if(P.deal === card) map.set('__current__', map.get(key) || terms);
   return card;
+}
+function lockedDealTerms(g, P, card){
+  if(!g || !P) return null;
+  const map = pendingDealTerms.get(P);
+  const target = card || P.deal;
+  if(target){
+    const b = dealBindings.get(target);
+    if(b && b.game === g && b.pendingId === P.pendingId && b.sessionToken === sessionToken(g) && b.pid === P.p && b.terms){
+      return b.terms;
+    }
+    if(map){
+      const key = target.deck || target.id || '__deal__';
+      if(map.has(key)) return map.get(key);
+    }
+  }
+  if(map && map.has('__current__')) return map.get('__current__');
+  return P.deal ? snapshotDealTerms(P.deal) : null;
 }
 function dealMatchesPending(g, P, card){
   if(!g || !P || !card || typeof card !== 'object' || !P.deal) return false;
@@ -2015,26 +2219,86 @@ function migrateFinalRank(g){
   });
   return g;
 }
-function migratePendingIds(g){
-  if(!g || !g.pending) return g;
-  const seen = new Set();
+function collectPendingNodes(root){
+  const list = [];
   const walk = (node, depth)=>{
-    if(!node || typeof node !== 'object' || depth > 8) return;
-    if(typeof node.pendingId !== 'string' || !node.pendingId.trim() || seen.has(node.pendingId)){
-      const m = assetMarket(g);
-      let nid;
-      do{ nid = `p_${numOr(g.turnNo)}_${++m.next}`; }while(seen.has(nid));
-      node.pendingId = nid;
-    }
-    seen.add(node.pendingId);
-    if(node.deal && typeof node.deal === 'object') bindDeal(g, node, node.deal);
-    if(node.flow && node.flow.cards && typeof node.flow.cards === 'object'){
-      Object.values(node.flow.cards).forEach(c=>{ if(c && typeof c === 'object') bindDeal(g, node, c); });
-    }
+    if(!node || typeof node !== 'object' || depth > 8 || list.includes(node)) return;
+    list.push(node);
     if(node.returnPending) walk(node.returnPending, depth + 1);
     if(node.returnOpportunity) walk(node.returnOpportunity, depth + 1);
   };
-  walk(g.pending, 0);
+  walk(root, 0);
+  return list;
+}
+function allocatePendingId(g, usedSet){
+  const m = assetMarket(g);
+  const used = usedSet || new Set();
+  if(!usedSet && g && g.pending){
+    collectPendingNodes(g.pending).forEach(n=>{
+      if(typeof n.pendingId === 'string' && n.pendingId.trim()) used.add(n.pendingId);
+    });
+  }
+  const turn = numOr(g.turnNo);
+  used.forEach(id=>{
+    const hit = /^p_(\d+)_(\d+)$/.exec(id);
+    if(hit && Number(hit[1]) === turn){
+      const seq = Number(hit[2]);
+      if(Number.isSafeInteger(seq) && seq > m.next) m.next = seq;
+    }
+  });
+  let nid;
+  do{ nid = `p_${turn}_${++m.next}`; }while(used.has(nid));
+  used.add(nid);
+  return nid;
+}
+function migratePendingIds(g){
+  if(!g || !g.pending) return g;
+  /* 恢复时如遇到已扣款但尚未清理的自由圈事件，直接推进至后续待办或清空，绝不重复扣款或卡在“接受结果”。 */
+  while(g.pending && g.pending.type === 'ftEvent' && g.pending._consumed === true){
+    g.pending = sanitizePendingForOutPlayer(g, g.pending.returnPending || null);
+  }
+  if(!g.pending && hasPendingDebts(g)) activatePendingDebt(g);
+  if(!g.pending) return g;
+  const nodes = collectPendingNodes(g.pending);
+  const allExisting = new Set();
+  const m = assetMarket(g);
+  const turn = numOr(g.turnNo);
+  /* 两阶段分配：先收集全部已有合法编号并推进序号下界，再仅对缺号或冲突节点补号，绝不抢占嵌套子节点原有编号。 */
+  nodes.forEach(node=>{
+    if(typeof node.pendingId === 'string' && node.pendingId.trim()){
+      allExisting.add(node.pendingId);
+      const hit = /^p_(\d+)_(\d+)$/.exec(node.pendingId);
+      if(hit && Number(hit[1]) === turn){
+        const seq = Number(hit[2]);
+        if(Number.isSafeInteger(seq) && seq > m.next) m.next = seq;
+      }
+    }
+  });
+  const claimed = new Set();
+  nodes.forEach(node=>{
+    const valid = typeof node.pendingId === 'string' && node.pendingId.trim().length > 0;
+    if(valid && !claimed.has(node.pendingId)){
+      claimed.add(node.pendingId);
+    } else {
+      const nid = allocatePendingId(g, allExisting);
+      node.pendingId = nid;
+      claimed.add(nid);
+    }
+  });
+  nodes.forEach(node=>{
+    if(node.deal && typeof node.deal === 'object'){
+      bindDeal(g, node, node.deal);
+      Object.freeze(node.deal);
+    }
+    if(node.flow && node.flow.cards && typeof node.flow.cards === 'object'){
+      Object.values(node.flow.cards).forEach(c=>{
+        if(c && typeof c === 'object'){
+          bindDeal(g, node, c);
+          Object.freeze(c);
+        }
+      });
+    }
+  });
   return g;
 }
 function migratePendingMarketNode(g, P){
@@ -2654,7 +2918,7 @@ function activatePendingDebt(g){
   g.pending = {
     type: 'deficit',
     p: d.pid,
-    pendingId: `p_${numOr(g.turnNo)}_${assetMarket(g).next++}`,
+    pendingId: allocatePendingId(g),
     amount: d.amount,
     debtId: d.id,
     totalLoss: d.totalLoss,
@@ -2932,7 +3196,7 @@ function actionBlockReason(g, p, action){
 function setPending(g, obj){
   if(!g || !obj) return null;
   obj.p = g.cur;
-  if(!obj.pendingId) obj.pendingId = `p_${g.turnNo}_${assetMarket(g).next++}`;
+  if(!obj.pendingId) obj.pendingId = allocatePendingId(g);
   pendingSessions.set(obj, sessionToken(g));
   g.pending = obj;
   return g.pending;
@@ -2969,7 +3233,8 @@ function drawDeal(g, deckName){
   const deck = g.decks[n];
   const card = drawCard(deck, ()=>log(g,'投资卡用完，重新洗牌','sys'));
   if(card) deck.disc.push(card);   /* 抽过的卡进入弃牌堆，牌堆抽空后重新洗入 */
-  return priceDeal(g,Object.assign({ deck:n }, card || {}));
+  const cloned = Object.freeze(Object.assign({ deck:n }, card || {}));
+  return priceDeal(g, cloned);
 }
 function drawMarket(g){
   const deck = g.decks.market;
@@ -3114,14 +3379,14 @@ function payDeficit(g, p, amount){
 }
 
 /* 主动认输：不等破产，玩家自己选择退出本局。
-   与破产的区别：认输保留全部资产与负债（仍按净资产计入最终排名），不做半价清算。 */
+   与破产的区别：主动认输后保留资产与负债，不执行破产清算，不计入有效名次。 */
 function surrender(g, p){
   const blocked = actionBlockReason(g, p, 'surrender');
   if(blocked) return { ok:false, msg:blocked };
   if(p.out) return { ok:false, msg:'该玩家已经出局。' };
   p.out = true;
   p.outReason = '主动认输';
-  milestone(g, p, `第 ${g.round} 轮主动认输退出本局（资产与负债完整保留，按净资产计入排名）`, 'bad');
+  milestone(g, p, `第 ${g.round} 轮主动认输退出本局（保留资产与负债，不执行破产清算，不计入有效名次）`, 'bad');
   log(g, `${p.name} 主动认输，退出本局`, 'bad', p.name, {pid:p.id,scope:'public'});
   g.pending = sanitizePendingForOutPlayer(g, g.pending);
   checkLastStanding(g);
@@ -3393,7 +3658,7 @@ window.Engine = {
   log, optionActive, expireOptions, checkBankruptcy, settleNegativeCash, checkLastStanding, win, ftMonthlyIncome: ftMonthly,
   canonicalSymbol, symbolInfo, pendingDebts, hasPendingDebts, pendingDebtFor, queueCashDebt, activatePendingDebt, resolveCashDebt, migrateNegativeCash, actionBlockReason,
   isPaused, isLandRealEstate, matchDisasterAsset, disasterPlan, hasUnresolvedDisaster, isMarketImpactApplied, hasUnappliedMarket, sanitizePendingForOutPlayer,
-  makeGameId, sessionToken, rotateSessionToken, isPendingFromCurrentSession, bindDeal, dealMatchesPending, migratePendingIds, splitInt, recordFinalRank, rankNetWorth, rankPlayers, rankPosition, eligibleRankCount,
+  makeGameId, sessionToken, rotateSessionToken, isPendingFromCurrentSession, bindDeal, dealMatchesPending, lockedDealTerms, migratePendingIds, dedupeHoldingIds, splitInt, recordFinalRank, rankNetWorth, rankPlayers, rankPosition, eligibleRankCount,
   RING_LEN, ASSET_KEYS, liquidatableValue, applyPortfolio, deckLeft,
   /* 现金不变式：现金永不为负 */
   SELL_RATE, BANK_RATE, assetLabel, payCash, sellableAssets, sellValue, liquidate, declareBankruptcy,
